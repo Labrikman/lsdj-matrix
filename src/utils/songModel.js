@@ -158,3 +158,6 @@ export const findNextAvailableId = (mapObj, max = 64) => {
   }
   return 0;
 };
+
+// Alias de compatibilité utilisé par l’interface principale.
+export const createInitialSong = createInitialSongData;

@@ -282,3 +282,65 @@ export class LsdjTrackerPlayer {
     }
   }
 }
+
+/**
+ * Compatibilité avec le séquenceur global utilisé par App.jsx.
+ */
+export class TrackerEngine extends LsdjTrackerPlayer {
+  constructor({ onStep, onStop } = {}) {
+    let ctx = null;
+
+    const ensureAudio = () => {
+      if (!ctx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return null;
+        ctx = new AudioContextClass();
+      }
+      if (ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    };
+
+    super({
+      ensureAudio,
+      getState: () => this.compatState,
+      onPositionChange: onStep,
+      onStop
+    });
+
+    this.compatState = {
+      songData: null,
+      bpm: 140,
+      grooveEven: 6,
+      grooveOdd: 6,
+      tableRows: [],
+      waveSamples: [],
+      mutedChannels: { PU1: false, PU2: false, WAV: false, NOI: false },
+      soloChannel: null,
+      selectedChain: 0
+    };
+  }
+
+  updateLiveParams(params = {}) {
+    const groove = Array.isArray(params.groove) ? params.groove : [6, 6];
+    this.compatState = {
+      songData: params.song || this.compatState.songData,
+      bpm: params.bpm || this.compatState.bpm,
+      grooveEven: groove[0] || 6,
+      grooveOdd: groove[1] || groove[0] || 6,
+      tableRows: params.tableSteps || this.compatState.tableRows,
+      waveSamples: params.waveSamples || this.compatState.waveSamples,
+      mutedChannels: params.mutedChannels || this.compatState.mutedChannels,
+      soloChannel: null,
+      selectedChain: params.selectedChain ?? this.compatState.selectedChain
+    };
+  }
+
+  start(params = {}) {
+    this.updateLiveParams(params);
+    super.start({
+      mode: params.mode || 'song',
+      startSongRow: 0,
+      startChainRow: params.selectedChain ? 0 : 0
+    });
+  }
+}

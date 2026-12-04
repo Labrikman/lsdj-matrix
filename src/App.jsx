@@ -49,6 +49,12 @@ export default function App() {
   const engineRef = useRef(null);
   const latestStateRef = useRef({ song, tableSteps, groove, bpm, waveSamples, mutedChannels, selectedChain });
 
+  const toHex2 = (val) => {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num < 0) return '00';
+    return Math.floor(num).toString(16).toUpperCase().padStart(2, '0');
+  };
+
   useEffect(() => {
     latestStateRef.current = { song, tableSteps, groove, bpm, waveSamples, mutedChannels, selectedChain };
     if (engineRef.current && engineRef.current.updateLiveParams) {
@@ -75,7 +81,11 @@ export default function App() {
   const startPlayback = useCallback((mode = playMode) => {
     if (!engineRef.current) {
       engineRef.current = new TrackerEngine({
-        onStep: (pos) => setPlaybackPos(pos),
+        onStep: (pos) =>
+          setPlaybackPos((prev) => ({
+            ...prev,
+            ...(pos && typeof pos === 'object' ? pos : {}),
+          })),
         onStop: () => setIsPlaying(false),
       });
     }
@@ -179,8 +189,7 @@ export default function App() {
             <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-emerald-500/30 text-xs">
               <Volume2 className={`w-3.5 h-3.5 ${isPlaying ? 'text-emerald-400 animate-bounce' : 'text-emerald-700'}`} />
               <span className="text-emerald-300">
-                ROW:{playbackPos.songRow.toString(16).toUpperCase().padStart(2, '0')} | STP:
-                {playbackPos.step.toString(16).toUpperCase().padStart(2, '0')}
+                ROW:{toHex2(playbackPos?.songRow)} | STP:{toHex2(playbackPos?.step)}
               </span>
               <span className="text-emerald-500">{bpm} BPM</span>
             </div>
@@ -227,12 +236,26 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'tables' && (
-          <TableArchitect tableSteps={tableSteps} setTableSteps={setTableSteps} />
-        )}
+      {activeTab === 'tables' && (
+        <TableArchitect
+          tableSteps={tableSteps}
+          setTableSteps={setTableSteps}
+          tableRows={tableSteps}
+          setTableRows={setTableSteps}
+        />
+      )}
 
         {activeTab === 'groove' && (
-          <GrooveSync groove={groove} setGroove={setGroove} bpm={bpm} setBpm={setBpm} />
+          <GrooveSync
+            groove={groove}
+            setGroove={setGroove}
+            grooveEven={groove[0]}
+            setGrooveEven={(even) => setGroove(([, odd]) => [even, odd])}
+            grooveOdd={groove[1]}
+            setGrooveOdd={(odd) => setGroove(([even]) => [even, odd])}
+            bpm={bpm}
+            setBpm={setBpm}
+          />
         )}
 
         {activeTab === 'synth' && (

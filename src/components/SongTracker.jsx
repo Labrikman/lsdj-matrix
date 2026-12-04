@@ -24,17 +24,33 @@ import {
   createEmptyChain,
   clonePhrase,
   transposePhraseData,
-  findNextAvailableId
+  findNextAvailableId,
+  createInitialSong
 } from '../utils/songModel';
 import { LsdjTrackerPlayer, scheduleChannelStep } from '../utils/trackerEngine';
 
-// Mappage clavier AZERTY & QWERTY -> demi-tons chromatiques (mode piano tracker)
 const KEYBOARD_NOTE_MAP = {
-  // Rangée inférieure (Do -> Mi supérieur)
   w: 0, z: 0, s: 1, x: 2, d: 3, c: 4, v: 5, g: 6, b: 7, h: 8, n: 9, j: 10, m: 11, ',': 12,
-  // Rangée supérieure (Do +1 octave -> Sol +1 octave)
   a: 12, q: 12, '2': 13, é: 13, e: 14, '3': 15, '"': 15, r: 16, t: 17, '5': 18, '(': 18, y: 19, '6': 20, '-': 20, u: 21, '7': 22, è: 22, i: 23, o: 24
 };
+
+function normalizeSongState(raw) {
+  const base = createInitialSong();
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const rows = Array.isArray(src.songRows)
+    ? src.songRows
+    : Array.isArray(src.rows)
+      ? src.rows
+      : base.songRows;
+
+  return {
+    ...base,
+    ...src,
+    songRows: rows,
+    chains: src.chains && typeof src.chains === 'object' ? src.chains : base.chains,
+    phrases: src.phrases && typeof src.phrases === 'object' ? src.phrases : base.phrases,
+  };
+}
 
 export default function SongTracker({
   ensureAudio,
@@ -45,32 +61,45 @@ export default function SongTracker({
   grooveEven,
   grooveOdd,
   tableRows,
-  waveSamples
+  waveSamples,
+  song,
 }) {
-  // Sélection courante dans l'éditeur
   const [selectedSongRow, setSelectedSongRow] = useState(0);
   const [selectedChannel, setSelectedChannel] = useState('PU1');
   const [selectedChainRow, setSelectedChainRow] = useState(0);
   const [selectedStep, setSelectedStep] = useState(0);
 
-  // Paramètres de saisie rapide
   const [inputOctave, setInputOctave] = useState(4);
   const [activeInstrument, setActiveInstrument] = useState(0);
   const [clipboardPhrase, setClipboardPhrase] = useState(null);
 
-  // Mixeur Mute / Solo
   const [mutedChannels, setMutedChannels] = useState({ PU1: false, PU2: false, WAV: false, NOI: false });
   const [soloChannel, setSoloChannel] = useState(null);
 
-  // État de lecture temps réel
   const [isPlaying, setIsPlaying] = useState(false);
   const [playMode, setPlayMode] = useState('song');
   const [playPos, setPlayPos] = useState({ songRow: -1, chainRow: -1, phraseStep: -1 });
 
-  // Référence vers l'état frais pour le scheduler audio
+  const safeSongData = useMemo(
+    () => normalizeSongState(songData ?? song),
+    [songData, song]
+  );
+
+  const safeSetSongData = useCallback(
+    (updater) => {
+      if (typeof setSongData !== 'function') return;
+      setSongData((prev) => {
+        const current = normalizeSongState(prev ?? songData ?? song);
+        const next = typeof updater === 'function' ? updater(current) : updater;
+        return normalizeSongState(next);
+      });
+    },
+    [setSongData, songData, song]
+  );
+
   const latestStateRef = useRef({});
   latestStateRef.current = {
-    songData,
+    songData: safeSongData,
     bpm,
     grooveEven,
     grooveOdd,
@@ -98,7 +127,6 @@ export default function SongTracker({
     };
   }, [ensureAudio]);
 
-  // Synchronisation automatique de l'instrument par défaut lors du changement de canal
   const selectChannelAndAutoInst = (ch) => {
     setSelectedChannel(ch);
     if (ch === 'PU1') setActiveInstrument(0);
@@ -107,16 +135,15 @@ export default function SongTracker({
     else if (ch === 'NOI') setActiveInstrument(3);
   };
 
-  // IDs actifs (Chain & Phrase en cours d'édition)
   const activeChainId = useMemo(() => {
-    const row = songData.songRows[selectedSongRow];
+    const row = safeSongData.songRows[selectedSongRow];
     return row ? row[selectedChannel] : null;
-  }, [songData.songRows, selectedSongRow, selectedChannel]);
+  }, [safeSongData.songRows, selectedSongRow, selectedChannel]);
 
   const activeChain = useMemo(() => {
     if (activeChainId === null || activeChainId === undefined) return null;
-    return songData.chains[activeChainId] || null;
-  }, [songData.chains, activeChainId]);
+    return safeSongData.chains[activeChainId] || null;
+  }, [safeSongData.chains, activeChainId]);
 
   const activePhraseId = useMemo(() => {
     if (!activeChain) return null;
@@ -125,10 +152,9 @@ export default function SongTracker({
 
   const activePhrase = useMemo(() => {
     if (activePhraseId === null || activePhraseId === undefined) return null;
-    return songData.phrases[activePhraseId] || null;
-  }, [songData.phrases, activePhraseId]);
+    return safeSongData.phrases[activePhraseId] || null;
+  }, [safeSongData.phrases, activePhraseId]);
 
-  // Contrôles Transport
   const handlePlay = (mode) => {
     setPlayMode(mode);
     setIsPlaying(true);
@@ -143,11 +169,10 @@ export default function SongTracker({
     playerRef.current?.stop(true);
   };
 
-  // Pré-écoute instantanée d'une note saisie
   const previewStepAudio = useCallback(
     (stepObj) => {
-      const ctx = ensureAudio();
-      if (!ctx || !stepObj || stepObj.note === null) return;
+      const ctx = ensureAudio?.();
+      if (!ctx || !stepObj || stepObj.note === null || stepObj.note === undefined) return;
       scheduleChannelStep({
         ctx,
         channel: selectedChannel,
@@ -161,9 +186,8 @@ export default function SongTracker({
     [ensureAudio, selectedChannel, tableRows, waveSamples]
   );
 
-  // --- ACTIONS SONG GRID ---
   const setSongCellChain = (rowIdx, ch, newChainId) => {
-    setSongData((prev) => {
+    safeSetSongData((prev) => {
       const nextRows = prev.songRows.map((r, idx) =>
         idx === rowIdx ? { ...r, [ch]: newChainId } : r
       );
@@ -183,7 +207,7 @@ export default function SongTracker({
   };
 
   const createNewChainInCell = (rowIdx, ch) => {
-    const nextCId = findNextAvailableId(songData.chains, 32);
+    const nextCId = findNextAvailableId(safeSongData.chains, 32);
     setSongCellChain(rowIdx, ch, nextCId);
     setSelectedSongRow(rowIdx);
     selectChannelAndAutoInst(ch);
@@ -191,17 +215,17 @@ export default function SongTracker({
   };
 
   const addSongRow = () => {
-    setSongData((prev) => ({
+    safeSetSongData((prev) => ({
       ...prev,
       songRows: [...prev.songRows, { PU1: null, PU2: null, WAV: null, NOI: null }]
     }));
-    setSelectedSongRow(songData.songRows.length);
+    setSelectedSongRow(safeSongData.songRows.length);
   };
 
   const duplicateSongRow = () => {
-    const current = songData.songRows[selectedSongRow];
+    const current = safeSongData.songRows[selectedSongRow];
     if (!current) return;
-    setSongData((prev) => {
+    safeSetSongData((prev) => {
       const copy = [...prev.songRows];
       copy.splice(selectedSongRow + 1, 0, { ...current });
       return { ...prev, songRows: copy };
@@ -210,18 +234,17 @@ export default function SongTracker({
   };
 
   const removeSongRow = (idx) => {
-    if (songData.songRows.length <= 1) return;
-    setSongData((prev) => ({
+    if (safeSongData.songRows.length <= 1) return;
+    safeSetSongData((prev) => ({
       ...prev,
       songRows: prev.songRows.filter((_, i) => i !== idx)
     }));
     setSelectedSongRow(Math.max(0, idx - 1));
   };
 
-  // --- ACTIONS CHAIN EDITOR ---
   const setChainSlotPhrase = (slotIdx, newPhraseId) => {
     if (activeChainId === null || activeChainId === undefined) return;
-    setSongData((prev) => {
+    safeSetSongData((prev) => {
       const currChain = prev.chains[activeChainId] || createEmptyChain();
       const updatedChain = currChain.map((p, i) => (i === slotIdx ? newPhraseId : p));
       const nextPhrases = { ...prev.phrases };
@@ -238,16 +261,15 @@ export default function SongTracker({
 
   const createNewPhraseInChainSlot = (slotIdx) => {
     if (activeChainId === null || activeChainId === undefined) return;
-    const nextPId = findNextAvailableId(songData.phrases, 64);
+    const nextPId = findNextAvailableId(safeSongData.phrases, 64);
     setChainSlotPhrase(slotIdx, nextPId);
     setSelectedChainRow(slotIdx);
   };
 
-  // --- ACTIONS PHRASE EDITOR ---
   const updatePhraseStep = useCallback(
     (stepIdx, patch, shouldPreview = false) => {
       if (activePhraseId === null || activePhraseId === undefined) return;
-      setSongData((prev) => {
+      safeSetSongData((prev) => {
         const basePhrase = prev.phrases[activePhraseId] || createEmptyPhrase();
         const updatedPhrase = basePhrase.map((row, idx) =>
           idx === stepIdx ? { ...row, ...patch } : row
@@ -261,12 +283,12 @@ export default function SongTracker({
         };
       });
     },
-    [activePhraseId, setSongData, previewStepAudio]
+    [activePhraseId, safeSetSongData, previewStepAudio]
   );
 
   const handleTransposeActivePhrase = (delta) => {
     if (activePhraseId === null || activePhraseId === undefined || !activePhrase) return;
-    setSongData((prev) => ({
+    safeSetSongData((prev) => ({
       ...prev,
       phrases: {
         ...prev.phrases,
@@ -277,7 +299,7 @@ export default function SongTracker({
 
   const handleClearActivePhrase = () => {
     if (activePhraseId === null || activePhraseId === undefined) return;
-    setSongData((prev) => ({
+    safeSetSongData((prev) => ({
       ...prev,
       phrases: {
         ...prev.phrases,
@@ -288,7 +310,7 @@ export default function SongTracker({
 
   const handlePastePhrase = () => {
     if (activePhraseId === null || activePhraseId === undefined || !clipboardPhrase) return;
-    setSongData((prev) => ({
+    safeSetSongData((prev) => ({
       ...prev,
       phrases: {
         ...prev.phrases,
@@ -297,7 +319,6 @@ export default function SongTracker({
     }));
   };
 
-  // Saisie rapide au clavier piano sur la grille Phrase
   const handlePhraseKeyDown = (e) => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     if (activePhraseId === null || activePhraseId === undefined) return;
@@ -343,7 +364,6 @@ export default function SongTracker({
 
   return (
     <div className="space-y-6">
-      {/* EN-TÊTE & BARRE DE TRANSPORT */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#00FF41]/30 pb-4">
         <div>
           <h2 className="text-xl font-bold tracking-wider text-[#00FF41] flex items-center gap-2">
@@ -355,7 +375,6 @@ export default function SongTracker({
           </p>
         </div>
 
-        {/* Boutons Transport + BPM + Octave */}
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => handlePlay('song')}
@@ -371,7 +390,7 @@ export default function SongTracker({
 
           <button
             onClick={() => handlePlay('chain')}
-            className={`px-3 py-2 rounded font-bold text-xs flex items-center gap-1.5 border transition-all cursor-pointer ${
+            className={`px-3.5 py-2 rounded font-bold text-xs flex items-center gap-1.5 border transition-all cursor-pointer ${
               isPlaying && playMode === 'chain'
                 ? 'bg-[#00FF41] text-black border-[#00FF41] shadow-[0_0_15px_rgba(0,255,65,0.5)]'
                 : 'bg-black/80 border-[#00FF41]/60 text-[#00FF41] hover:border-[#00FF41]'
@@ -396,7 +415,7 @@ export default function SongTracker({
               min="60"
               max="240"
               value={bpm}
-              onChange={(e) => setBpm(Math.max(60, Math.min(240, Number(e.target.value) || 120)))}
+              onChange={(e) => setBpm?.(Math.max(60, Math.min(240, Number(e.target.value) || 120)))}
               className="w-12 bg-transparent font-bold text-[#00FF41] focus:outline-none"
             />
           </div>
@@ -420,7 +439,6 @@ export default function SongTracker({
         </div>
       </div>
 
-      {/* BARRE MIXEUR 4 CANAUX (MUTE / SOLO) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {CHANNELS.map((ch) => {
           const isSelected = selectedChannel === ch;
@@ -474,11 +492,8 @@ export default function SongTracker({
         })}
       </div>
 
-      {/* GRILLE PRINCIPALE : 1. SONG GRID | 2. CHAIN | 3. PHRASE EDITOR */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* COLONNE GAUCHE (5 cols) : SONG GRID + CHAIN EDITOR */}
         <div className="lg:col-span-5 space-y-5">
-          {/* 1. SONG SCREEN (ARRANGEMENT GLOBAL) */}
           <div className="bg-[#020703] border border-[#00FF41]/50 rounded-lg overflow-hidden">
             <div className="bg-[#00FF41]/15 px-3 py-2 border-b border-[#00FF41]/40 flex items-center justify-between text-xs font-bold">
               <span className="flex items-center gap-1.5">
@@ -516,7 +531,7 @@ export default function SongTracker({
                   </tr>
                 </thead>
                 <tbody>
-                  {songData.songRows.map((rowObj, rIdx) => {
+                  {safeSongData.songRows.map((rowObj, rIdx) => {
                     const isPlayingRow = playPos.songRow === rIdx;
                     return (
                       <tr
@@ -529,7 +544,7 @@ export default function SongTracker({
                           {toHex(rIdx, 2)}
                         </td>
                         {CHANNELS.map((ch) => {
-                          const cid = rowObj[ch];
+                          const cid = rowObj?.[ch];
                           const isCellSelected =
                             selectedSongRow === rIdx && selectedChannel === ch;
                           return (
@@ -558,7 +573,7 @@ export default function SongTracker({
                           );
                         })}
                         <td className="py-1 px-1">
-                          {songData.songRows.length > 1 && (
+                          {safeSongData.songRows.length > 1 && (
                             <button
                               onClick={() => removeSongRow(rIdx)}
                               className="text-red-400/70 hover:text-red-400 p-0.5 cursor-pointer"
@@ -575,7 +590,6 @@ export default function SongTracker({
               </table>
             </div>
 
-            {/* Barre d'assignation rapide de la cellule Song sélectionnée */}
             <div className="bg-black/80 px-3 py-2 border-t border-[#00FF41]/30 flex items-center justify-between text-xs">
               <span className="text-[#00FF41]/75">
                 Cellule [{toHex(selectedSongRow, 2)}:{selectedChannel}] :
@@ -599,7 +613,6 @@ export default function SongTracker({
             </div>
           </div>
 
-          {/* 2. CHAIN SCREEN (ENCHAÎNEMENT DE PHRASES) */}
           <div className="bg-[#020703] border border-[#00FF41]/50 rounded-lg overflow-hidden">
             <div className="bg-[#00FF41]/15 px-3 py-2 border-b border-[#00FF41]/40 flex items-center justify-between text-xs font-bold">
               <span className="flex items-center gap-1.5">
@@ -664,7 +677,7 @@ export default function SongTracker({
                     className="bg-black border border-[#00FF41]/50 rounded px-2 py-0.5 text-xs text-[#00FF41]"
                   >
                     <option value="">-- (Vide)</option>
-                    {Object.keys(songData.phrases).map((pid) => (
+                    {Object.keys(safeSongData.phrases).map((pid) => (
                       <option key={pid} value={pid}>
                         Phrase {toHex(Number(pid), 2)}
                       </option>
@@ -676,7 +689,6 @@ export default function SongTracker({
           </div>
         </div>
 
-        {/* COLONNE DROITE (7 cols) : PHRASE EDITOR 16 STEPS */}
         <div className="lg:col-span-7 bg-[#020703] border border-[#00FF41]/50 rounded-lg overflow-hidden flex flex-col">
           <div className="bg-[#00FF41]/15 px-4 py-2.5 border-b border-[#00FF41]/40 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
             <span className="flex items-center gap-2">
@@ -739,7 +751,6 @@ export default function SongTracker({
             )}
           </div>
 
-          {/* Barre d'instrument actif & aide clavier */}
           {activePhrase && (
             <div className="bg-black/75 px-4 py-2 border-b border-[#00FF41]/25 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2">
@@ -762,7 +773,6 @@ export default function SongTracker({
             </div>
           )}
 
-          {/* Grille 16 Steps focusable au clavier */}
           {activePhrase ? (
             <div
               tabIndex={0}
@@ -807,7 +817,6 @@ export default function SongTracker({
                           {toHex(sIdx, 2)}
                         </td>
 
-                        {/* Colonne NOTE */}
                         <td className="py-1 px-3">
                           <select
                             value={row.note ?? ''}
@@ -837,7 +846,6 @@ export default function SongTracker({
                           </select>
                         </td>
 
-                        {/* Colonne INSTRUMENT */}
                         <td className="py-1 px-3">
                           <select
                             value={row.inst ?? ''}
@@ -860,7 +868,6 @@ export default function SongTracker({
                           </select>
                         </td>
 
-                        {/* Colonne COMMANDE A-Z */}
                         <td className="py-1 px-3">
                           <input
                             type="text"
@@ -877,7 +884,6 @@ export default function SongTracker({
                           />
                         </td>
 
-                        {/* Colonne VALEUR HEX 00-FF */}
                         <td className="py-1 px-3">
                           <input
                             type="text"
@@ -893,7 +899,6 @@ export default function SongTracker({
                           />
                         </td>
 
-                        {/* Actions rapides */}
                         <td className="py-1 px-3 text-right">
                           <button
                             onClick={(e) => {

@@ -11,7 +11,27 @@ import {
 } from '../utils/musicMath';
 import { createPulseWave } from '../utils/audioEngine';
 
+const DEFAULT_TABLE_STEPS = Array.from({ length: 16 }, (_, i) => ({
+  tsp: i === 0 ? '00' : i === 1 ? '03' : i === 2 ? '07' : '00',
+  cmd1: i === 2 ? 'H' : '-',
+  val1: i === 2 ? '00' : '00',
+  cmd2: '-',
+  val2: '00',
+}));
+
+function normalizeTableSteps(raw) {
+  const arr = Array.isArray(raw) ? raw : [];
+  return Array.from({ length: 16 }, (_, i) => ({
+    ...DEFAULT_TABLE_STEPS[i],
+    ...(arr[i] && typeof arr[i] === 'object' ? arr[i] : {}),
+  }));
+}
+
 export default function TableArchitect({
+  tableSteps,
+  setTableSteps,
+  tableRows,
+  setTableRows,
   ensureAudio,
   rootNote,
   setRootNote,
@@ -19,9 +39,41 @@ export default function TableArchitect({
   setOctave,
   bpm,
   setBpm,
-  tableRows,
-  setTableRows
 }) {
+  const [localSteps, setLocalSteps] = React.useState(() =>
+    normalizeTableSteps(tableSteps ?? tableRows)
+  );
+
+  const safeSteps = React.useMemo(
+    () => normalizeTableSteps(tableSteps ?? tableRows ?? localSteps),
+    [tableSteps, tableRows, localSteps]
+  );
+
+  const updateSteps = React.useCallback(
+    (updater) => {
+      const externalSetter =
+        typeof setTableSteps === 'function'
+          ? setTableSteps
+          : typeof setTableRows === 'function'
+            ? setTableRows
+            : null;
+
+      if (externalSetter) {
+        externalSetter((prev) => {
+          const current = normalizeTableSteps(prev ?? tableSteps ?? tableRows ?? localSteps);
+          const next = typeof updater === 'function' ? updater(current) : updater;
+          return normalizeTableSteps(next);
+        });
+      } else {
+        setLocalSteps((prev) => {
+          const next = typeof updater === 'function' ? updater(prev) : updater;
+          return normalizeTableSteps(next);
+        });
+      }
+    },
+    [setTableSteps, setTableRows, tableSteps, tableRows, localSteps]
+  );
+
   const [chordType, setChordType] = useState('minor');
   const [patternType, setPatternType] = useState('arpUp');
   const [waveform, setWaveform] = useState('pulse25');
@@ -31,7 +83,7 @@ export default function TableArchitect({
   const [copied, setCopied] = useState(false);
 
   const regenerateFromPreset = (newChord, newPattern) => {
-    setTableRows(buildLsdjTableRows(newChord, newPattern));
+    updateSteps(buildLsdjTableRows(newChord, newPattern));
   };
 
   useEffect(() => {
@@ -99,7 +151,7 @@ export default function TableArchitect({
 
   const handleCellChange = (index, field, value) => {
     const clean = value.toUpperCase().slice(0, 3);
-    setTableRows((prev) =>
+    updateSteps((prev) =>
       prev.map((row, i) => {
         if (i !== index) return row;
         const updated = { ...row, [field]: clean, active: true };
@@ -116,8 +168,7 @@ export default function TableArchitect({
 
   const copyTableToClipboard = () => {
     const header = `// LSDJ TABLE 00 - ${NOTES[rootNote]}-${octave} ${CHORD_TYPES[chordType].name}\nSTEP | VOL | TSP | CMD1 | CMD2\n-----+-----+-----+------+-----`;
-    const body = tableRows
-      .map((r) => ` ${r.step}  | ${r.vol.padEnd(3)} | ${r.tsp.padEnd(3)} | ${r.cmd1.padEnd(4)} | ${r.cmd2.padEnd(4)}`)
+    const body = safeSteps.map((r) => ` ${r.step}  | ${r.vol.padEnd(3)} | ${r.tsp.padEnd(3)} | ${r.cmd1.padEnd(4)} | ${r.cmd2.padEnd(4)}`)
       .join('\n');
     navigator.clipboard.writeText(`${header}\n${body}`);
     setCopied(true);
@@ -303,7 +354,7 @@ export default function TableArchitect({
                 </tr>
               </thead>
               <tbody>
-                {tableRows.map((row, idx) => {
+                {safeSteps.map((row, idx) => {
                   const isCurrent = currentStep === idx;
                   const totalSemis = rootNote + octave * 12 + (row.semitone || 0);
                   const resNote = NOTES[((totalSemis % 12) + 12) % 12];
@@ -311,7 +362,7 @@ export default function TableArchitect({
 
                   return (
                     <tr
-                      key={row.step}
+                      key={row.id ?? idx}
                       className={`border-b border-[#00FF41]/15 transition-colors ${
                         isCurrent
                           ? 'bg-[#00FF41] text-black font-bold'

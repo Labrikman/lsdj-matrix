@@ -3,13 +3,53 @@ import { Clock } from 'lucide-react';
 import { toHex } from '../utils/musicMath';
 
 export default function GrooveSync({
-  bpm,
+  groove,
+  setGroove,
+  grooveEven: grooveEvenProp,
+  setGrooveEven: setGrooveEvenProp,
+  grooveOdd: grooveOddProp,
+  setGrooveOdd: setGrooveOddProp,
+  bpm = 140,
   setBpm,
-  grooveEven,
-  setGrooveEven,
-  grooveOdd,
-  setGrooveOdd
 }) {
+  const grooveEven =
+    typeof grooveEvenProp === 'number'
+      ? grooveEvenProp
+      : Array.isArray(groove) && typeof groove[0] === 'number'
+        ? groove[0]
+        : 6;
+
+  const grooveOdd =
+    typeof grooveOddProp === 'number'
+      ? grooveOddProp
+      : Array.isArray(groove) && typeof groove[1] === 'number'
+        ? groove[1]
+        : 6;
+
+  const setGrooveEven = (valOrFn) => {
+    const nextEven = typeof valOrFn === 'function' ? valOrFn(grooveEven) : valOrFn;
+    if (typeof setGrooveEvenProp === 'function') {
+      setGrooveEvenProp(nextEven);
+    } else if (typeof setGroove === 'function') {
+      setGroove((prev) => {
+        const curr = Array.isArray(prev) ? prev : [grooveEven, grooveOdd];
+        return [nextEven, curr[1] ?? grooveOdd];
+      });
+    }
+  };
+
+  const setGrooveOdd = (valOrFn) => {
+    const nextOdd = typeof valOrFn === 'function' ? valOrFn(grooveOdd) : valOrFn;
+    if (typeof setGrooveOddProp === 'function') {
+      setGrooveOddProp(nextOdd);
+    } else if (typeof setGroove === 'function') {
+      setGroove((prev) => {
+        const curr = Array.isArray(prev) ? prev : [grooveEven, grooveOdd];
+        return [curr[0] ?? grooveEven, nextOdd];
+      });
+    }
+  };
+  
   const [phraseCount, setPhraseCount] = useState(4);
 
   const applyGroovePreset = (even, odd) => {

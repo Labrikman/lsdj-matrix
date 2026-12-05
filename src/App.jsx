@@ -225,13 +225,13 @@ export default function App() {
             onStart={startPlayback}
             onStop={stopPlayback}
             playbackPos={playbackPos}
-            selectedChain={selectedChain}
-            setSelectedChain={setSelectedChain}
             mutedChannels={mutedChannels}
             onToggleMute={toggleMute}
             bpm={bpm}
-            groove={groove}
-            tableSteps={tableSteps}
+            setBpm={setBpm}
+            grooveEven={groove[0]}
+            grooveOdd={groove[1]}
+            tableRows={tableSteps}
             waveSamples={waveSamples}
           />
         )}

@@ -342,11 +342,25 @@ export class TrackerEngine extends LsdjTrackerPlayer {
     };
   }
 
+  previewStep({ channel, stepData, tableRows, waveSamples } = {}) {
+    const ctx = this.ensureAudio();
+    if (!ctx || !stepData || stepData.note === null || stepData.note === undefined) return;
+    scheduleChannelStep({
+      ctx,
+      channel,
+      stepData,
+      time: ctx.currentTime,
+      stepDurationSec: 0.18,
+      tableRows: tableRows || this.compatState.tableRows,
+      waveSamples: waveSamples || this.compatState.waveSamples
+    });
+  }
+
   start(params = {}) {
     this.updateLiveParams(params);
     super.start({
       mode: params.mode || 'song',
-      startSongRow: 0,
+      startSongRow: Number.isInteger(params.startSongRow) ? params.startSongRow : 0,
       startChainRow: Number.isInteger(params.startChainRow) ? params.startChainRow : 0
     });
   }

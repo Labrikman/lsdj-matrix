@@ -126,6 +126,7 @@ export class LsdjTrackerPlayer {
     this.chainRow = 0;
     this.phraseStep = 0;
     this.nextNoteTime = 0;
+    this.lastPositionUpdateTime = -Infinity;
   }
 
   start({ mode = 'song', startSongRow = 0, startChainRow = 0 } = {}) {
@@ -139,6 +140,7 @@ export class LsdjTrackerPlayer {
     this.chainRow = startChainRow;
     this.phraseStep = 0;
     this.nextNoteTime = ctx.currentTime + 0.03;
+    this.lastPositionUpdateTime = -Infinity;
 
     const lookaheadMs = 20;
     const scheduleAheadSec = 0.08;
@@ -208,11 +210,16 @@ export class LsdjTrackerPlayer {
       chainRow: this.chainRow,
       phraseStep: this.phraseStep
     };
-    setTimeout(() => {
-      if (this.isRunning && this.onPositionChange) {
-        this.onPositionChange(snapPos);
-      }
-    }, Math.max(0, (time - ctx.currentTime) * 1000));
+    // The audio scheduler can tick much faster than the UI needs to render.
+    // Keep audio scheduling precise, but publish cursor updates at <= 20 Hz.
+    if (time - this.lastPositionUpdateTime >= 0.05) {
+      this.lastPositionUpdateTime = time;
+      setTimeout(() => {
+        if (this.isRunning && this.onPositionChange) {
+          this.onPositionChange(snapPos);
+        }
+      }, Math.max(0, (time - ctx.currentTime) * 1000));
+    }
 
     CHANNELS.forEach((ch) => {
       if (soloChannel && soloChannel !== ch) return;
@@ -340,7 +347,7 @@ export class TrackerEngine extends LsdjTrackerPlayer {
     super.start({
       mode: params.mode || 'song',
       startSongRow: 0,
-      startChainRow: params.selectedChain ? 0 : 0
+      startChainRow: Number.isInteger(params.startChainRow) ? params.startChainRow : 0
     });
   }
 }

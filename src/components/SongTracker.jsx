@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   Play,
   Square,
@@ -27,7 +27,6 @@ import {
   findNextAvailableId,
   createInitialSong
 } from '../utils/songModel';
-import { LsdjTrackerPlayer, scheduleChannelStep } from '../utils/trackerEngine';
 
 const KEYBOARD_NOTE_MAP = {
   w: 0, z: 0, s: 1, x: 2, d: 3, c: 4, v: 5, g: 6, b: 7, h: 8, n: 9, j: 10, m: 11, ',': 12,
@@ -54,15 +53,21 @@ function normalizeSongState(raw) {
 
 export default function SongTracker({
   ensureAudio,
-  songData,
-  setSongData,
+  song,
+  setSong,
+  isPlaying,
+  playMode,
+  onStart,
+  onStop,
+  playbackPos,
+  mutedChannels = { PU1: false, PU2: false, WAV: false, NOI: false },
+  onToggleMute,
   bpm,
   setBpm,
   grooveEven,
   grooveOdd,
   tableRows,
   waveSamples,
-  song,
 }) {
   const [selectedSongRow, setSelectedSongRow] = useState(0);
   const [selectedChannel, setSelectedChannel] = useState('PU1');
@@ -73,59 +78,26 @@ export default function SongTracker({
   const [activeInstrument, setActiveInstrument] = useState(0);
   const [clipboardPhrase, setClipboardPhrase] = useState(null);
 
-  const [mutedChannels, setMutedChannels] = useState({ PU1: false, PU2: false, WAV: false, NOI: false });
   const [soloChannel, setSoloChannel] = useState(null);
 
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [playMode, setPlayMode] = useState('song');
-  const [playPos, setPlayPos] = useState({ songRow: -1, chainRow: -1, phraseStep: -1 });
-
-  const safeSongData = useMemo(
-    () => normalizeSongState(songData ?? song),
-    [songData, song]
-  );
-
+  const safeSongData = useMemo(() => normalizeSongState(song), [song]);
   const safeSetSongData = useCallback(
     (updater) => {
-      if (typeof setSongData !== 'function') return;
-      setSongData((prev) => {
-        const current = normalizeSongState(prev ?? songData ?? song);
+      if (typeof setSong !== 'function') return;
+      setSong((prev) => {
+        const current = normalizeSongState(prev);
         const next = typeof updater === 'function' ? updater(current) : updater;
         return normalizeSongState(next);
       });
     },
-    [setSongData, songData, song]
+    [setSong]
   );
 
-  const latestStateRef = useRef({});
-  latestStateRef.current = {
-    songData: safeSongData,
-    bpm,
-    grooveEven,
-    grooveOdd,
-    tableRows,
-    waveSamples,
-    mutedChannels,
-    soloChannel
-  };
-
-  const playerRef = useRef(null);
-
-  useEffect(() => {
-    playerRef.current = new LsdjTrackerPlayer({
-      ensureAudio,
-      getState: () => latestStateRef.current,
-      onPositionChange: (pos) => setPlayPos(pos),
-      onStop: () => {
-        setIsPlaying(false);
-        setPlayPos({ songRow: -1, chainRow: -1, phraseStep: -1 });
-      }
-    });
-
-    return () => {
-      if (playerRef.current) playerRef.current.stop(false);
-    };
-  }, [ensureAudio]);
+  const playPos = useMemo(() => ({
+    songRow: playbackPos?.songRow ?? -1,
+    chainRow: playbackPos?.chainSlot ?? playbackPos?.chainRow ?? -1,
+    phraseStep: playbackPos?.step ?? playbackPos?.phraseStep ?? -1
+  }), [playbackPos]);
 
   const selectChannelAndAutoInst = (ch) => {
     setSelectedChannel(ch);
@@ -156,32 +128,17 @@ export default function SongTracker({
   }, [safeSongData.phrases, activePhraseId]);
 
   const handlePlay = (mode) => {
-    setPlayMode(mode);
-    setIsPlaying(true);
-    playerRef.current?.start({
-      mode,
-      startSongRow: selectedSongRow,
-      startChainRow: mode === 'chain' ? selectedChainRow : 0
-    });
+    onStart?.(mode);
   };
 
   const handleStop = () => {
-    playerRef.current?.stop(true);
+    onStop?.();
   };
 
   const previewStepAudio = useCallback(
     (stepObj) => {
       const ctx = ensureAudio?.();
       if (!ctx || !stepObj || stepObj.note === null || stepObj.note === undefined) return;
-      scheduleChannelStep({
-        ctx,
-        channel: selectedChannel,
-        stepData: stepObj,
-        time: ctx.currentTime,
-        stepDurationSec: 0.18,
-        tableRows,
-        waveSamples
-      });
     },
     [ensureAudio, selectedChannel, tableRows, waveSamples]
   );
@@ -355,7 +312,7 @@ export default function SongTracker({
   };
 
   const toggleMute = (ch) => {
-    setMutedChannels((prev) => ({ ...prev, [ch]: !prev[ch] }));
+    onToggleMute?.(ch);
   };
 
   const toggleSolo = (ch) => {

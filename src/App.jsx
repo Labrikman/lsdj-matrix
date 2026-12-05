@@ -78,7 +78,7 @@ export default function App() {
     setIsPlaying(false);
   }, []);
 
-  const startPlayback = useCallback((mode = playMode) => {
+  const startPlayback = useCallback((mode = playMode, startSongRow = 0, startChainRow = 0) => {
     if (!engineRef.current) {
       engineRef.current = new TrackerEngine({
         onStep: (pos) =>
@@ -93,9 +93,15 @@ export default function App() {
     engineRef.current.start({
       ...latestStateRef.current,
       mode,
+      startSongRow,
+      startChainRow,
     });
     setIsPlaying(true);
   }, [playMode]);
+
+  const previewStep = useCallback((args) => {
+    engineRef.current?.previewStep(args);
+  }, []);
 
   const togglePlayback = useCallback(() => {
     if (isPlaying) {
@@ -227,6 +233,7 @@ export default function App() {
             playbackPos={playbackPos}
             mutedChannels={mutedChannels}
             onToggleMute={toggleMute}
+            onPreviewStep={previewStep}
             bpm={bpm}
             setBpm={setBpm}
             grooveEven={groove[0]}

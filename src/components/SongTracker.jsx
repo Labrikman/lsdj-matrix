@@ -52,7 +52,7 @@ function normalizeSongState(raw) {
 }
 
 export default function SongTracker({
-  ensureAudio,
+  onPreviewStep,
   song,
   setSong,
   isPlaying,
@@ -128,7 +128,7 @@ export default function SongTracker({
   }, [safeSongData.phrases, activePhraseId]);
 
   const handlePlay = (mode) => {
-    onStart?.(mode);
+    onStart?.(mode, selectedSongRow, mode === 'chain' ? selectedChainRow : 0);
   };
 
   const handleStop = () => {
@@ -137,10 +137,15 @@ export default function SongTracker({
 
   const previewStepAudio = useCallback(
     (stepObj) => {
-      const ctx = ensureAudio?.();
-      if (!ctx || !stepObj || stepObj.note === null || stepObj.note === undefined) return;
+      if (!stepObj || stepObj.note === null || stepObj.note === undefined) return;
+      onPreviewStep?.({
+        channel: selectedChannel,
+        stepData: stepObj,
+        tableRows,
+        waveSamples
+      });
     },
-    [ensureAudio, selectedChannel, tableRows, waveSamples]
+    [onPreviewStep, selectedChannel, tableRows, waveSamples]
   );
 
   const setSongCellChain = (rowIdx, ch, newChainId) => {

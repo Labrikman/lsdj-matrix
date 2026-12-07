@@ -43,95 +43,117 @@ export const createEmptyChain = () => Array.from({ length: 16 }, () => null);
  * Crée un morceau chiptune Matrix pré-arrangé sur les 4 canaux (PU1, PU2, WAV, NOI)
  * prêt à être écouté, édité et exporté immédiatement.
  */
-export const createInitialSongData = () => {
-  const phrases = {};
-  const chains = {};
-
-  // --- PHRASE 00 : Arpège Lead PU1 (utilise I00 + Table 00) ---
-  const p0 = createEmptyPhrase();
-  p0[0] = { note: 60, inst: 0, cmd: 'A', val: '00' }; // C-4
-  p0[4] = { note: 63, inst: 0, cmd: 'V', val: '42' }; // D#4
-  p0[8] = { note: 67, inst: 0, cmd: 'A', val: '00' }; // G-4
-  p0[12] = { note: 65, inst: 0, cmd: 'V', val: '53' }; // F-4
-  phrases[0] = p0;
-
-  // --- PHRASE 01 : Variation Lead PU1 ---
-  const p1 = createEmptyPhrase();
-  p1[0] = { note: 68, inst: 0, cmd: 'A', val: '00' }; // G#4
-  p1[4] = { note: 67, inst: 0, cmd: 'V', val: '42' }; // G-4
-  p1[8] = { note: 63, inst: 0, cmd: 'A', val: '00' }; // D#4
-  p1[12] = { note: 62, inst: 0, cmd: 'P', val: 'FE' }; // D-4
-  phrases[1] = p1;
-
-  // --- PHRASE 02 : Contre-mélodie PU2 (I01 Pulse 25%) ---
-  const p2 = createEmptyPhrase();
-  p2[0] = { note: 72, inst: 1, cmd: 'E', val: 'A4' }; // C-5
-  p2[3] = { note: 70, inst: 1, cmd: 'E', val: '83' }; // A#4
-  p2[6] = { note: 67, inst: 1, cmd: 'E', val: 'A4' }; // G-4
-  p2[8] = { note: 63, inst: 1, cmd: 'E', val: 'A5' }; // D#4
-  p2[12] = { note: 67, inst: 1, cmd: 'V', val: '62' }; // G-4
-  p2[14] = { note: 70, inst: 1, cmd: 'E', val: '93' }; // A#4
-  phrases[2] = p2;
-
-  // --- PHRASE 03 : Ligne de Basse Custom Wave (I02 Wave 00) ---
-  const p3 = createEmptyPhrase();
-  const bassNotes = [36, 36, 48, 36, 39, 39, 51, 39, 43, 43, 55, 43, 41, 41, 43, 46];
-  bassNotes.forEach((n, idx) => {
-    p3[idx] = {
-      note: n,
-      inst: 2,
-      cmd: idx % 4 === 2 ? 'K' : '',
-      val: idx % 4 === 2 ? '04' : '00'
-    };
+export function createInitialSong() {
+  const makeStep = (note, inst = null, cmd = '', val = '00') => ({
+    note,
+    inst,
+    cmd,
+    val
   });
-  phrases[3] = p3;
 
-  // --- PHRASE 04 : Rythmique Chiptune (I03 Noise/Drum : C-3=Kick, D-3=Snare, F#4=Hat) ---
-  const p4 = createEmptyPhrase();
-  for (let s = 0; s < 16; s++) {
-    if (s === 0 || s === 6 || s === 8 || s === 14) {
-      p4[s] = { note: 48, inst: 3, cmd: 'P', val: 'E4' }; // Kick
-    } else if (s === 4 || s === 12) {
-      p4[s] = { note: 50, inst: 3, cmd: 'E', val: 'F3' }; // Snare
-    } else if (s % 2 === 0) {
-      p4[s] = { note: 78, inst: 3, cmd: 'K', val: '02' }; // Hi-Hat fermé
-    }
-  }
-  phrases[4] = p4;
+  // --- PHRASES PU1 : Lead froid & hypnotique (Inst 00 = Pulse 50%) ---
+  // Phrase 00 : Motif principal tendu (C4, Eb4, G4, Ab4)
+  const phrasePu1A = [
+    makeStep(60, 0), makeStep(null), makeStep(63, 0), makeStep(null),
+    makeStep(67, 0), makeStep(null), makeStep(68, 0), makeStep(67, 0),
+    makeStep(60, 0), makeStep(null), makeStep(63, 0), makeStep(65, 0),
+    makeStep(67, 0), makeStep(null), makeStep(63, 0), makeStep(62, 0, 'P', '04'),
+  ];
 
-  // --- CHAINS (00..03) ---
-  const c0 = createEmptyChain();
-  c0[0] = 0;
-  c0[1] = 1;
-  chains[0] = c0;
+  // Phrase 01 : Variation / montée dark sur la 2e ligne
+  const phrasePu1B = [
+    makeStep(60, 0), makeStep(null), makeStep(63, 0), makeStep(null),
+    makeStep(68, 0), makeStep(null), makeStep(70, 0), makeStep(68, 0),
+    makeStep(67, 0), makeStep(null), makeStep(63, 0), makeStep(62, 0),
+    makeStep(60, 0), makeStep(62, 0), makeStep(63, 0), makeStep(67, 0),
+  ];
 
-  const c1 = createEmptyChain();
-  c1[0] = 2;
-  c1[1] = 2;
-  chains[1] = c1;
+  // --- PHRASES PU2 : Réponse / contre-mélodie tranchante (Inst 01 = Pulse 25%) ---
+  const phrasePu2A = [
+    makeStep(null), makeStep(null), makeStep(null), makeStep(null),
+    makeStep(72, 1), makeStep(null), makeStep(75, 1), makeStep(null),
+    makeStep(null), makeStep(null), makeStep(74, 1), makeStep(null),
+    makeStep(72, 1), makeStep(null), makeStep(68, 1), makeStep(67, 1),
+  ];
 
-  const c2 = createEmptyChain();
-  c2[0] = 3;
-  c2[1] = 3;
-  chains[2] = c2;
+  const phrasePu2B = [
+    makeStep(null), makeStep(null), makeStep(75, 1), makeStep(null),
+    makeStep(72, 1), makeStep(null), makeStep(70, 1), makeStep(null),
+    makeStep(68, 1), makeStep(null), makeStep(67, 1), makeStep(null),
+    makeStep(63, 1), makeStep(65, 1), makeStep(67, 1), makeStep(72, 1),
+  ];
 
-  const c3 = createEmptyChain();
-  c3[0] = 4;
-  c3[1] = 4;
-  chains[3] = c3;
+  // --- PHRASES WAV : Basse martiale Dark Electro (Inst 02 = Wave) ---
+  // Notes graves : C2 = 36, Eb2 = 39, F2 = 41, G2 = 43, Ab2 = 44, C3 = 48
+  const phraseWavA = [
+    makeStep(36, 2), makeStep(48, 2), makeStep(36, 2), makeStep(48, 2),
+    makeStep(36, 2), makeStep(48, 2), makeStep(43, 2), makeStep(36, 2),
+    makeStep(36, 2), makeStep(48, 2), makeStep(39, 2), makeStep(48, 2),
+    makeStep(41, 2), makeStep(43, 2), makeStep(44, 2), makeStep(43, 2),
+  ];
 
-  // --- SONG GRID (4 colonnes : PU1, PU2, WAV, NOI) ---
+  const phraseWavB = [
+    makeStep(44, 2), makeStep(48, 2), makeStep(44, 2), makeStep(43, 2),
+    makeStep(41, 2), makeStep(48, 2), makeStep(41, 2), makeStep(39, 2),
+    makeStep(36, 2), makeStep(48, 2), makeStep(36, 2), makeStep(43, 2),
+    makeStep(36, 2), makeStep(39, 2), makeStep(43, 2), makeStep(48, 2),
+  ];
+
+  // --- PHRASES NOI : Percussions industrielles (Inst 03 = Noise) ---
+  // Kick = 36, Snare = 52, Closed Hat = 72, Open Hat = 66
+  const phraseNoiA = [
+    makeStep(36, 3), makeStep(72, 3), makeStep(72, 3), makeStep(72, 3),
+    makeStep(52, 3), makeStep(72, 3), makeStep(66, 3, 'K', '03'), makeStep(72, 3),
+    makeStep(36, 3), makeStep(72, 3), makeStep(36, 3), makeStep(72, 3),
+    makeStep(52, 3), makeStep(72, 3), makeStep(66, 3, 'K', '03'), makeStep(72, 3),
+  ];
+
+  const phraseNoiB = [
+    makeStep(36, 3), makeStep(72, 3), makeStep(72, 3), makeStep(36, 3),
+    makeStep(52, 3), makeStep(72, 3), makeStep(66, 3, 'K', '03'), makeStep(52, 3),
+    makeStep(36, 3), makeStep(72, 3), makeStep(36, 3), makeStep(72, 3),
+    makeStep(52, 3), makeStep(52, 3), makeStep(66, 3, 'K', '03'), makeStep(52, 3),
+  ];
+
+  const chains = {
+    0: [0, null, null, null, null, null, null, null],
+    1: [1, null, null, null, null, null, null, null],
+    2: [2, null, null, null, null, null, null, null],
+    3: [3, null, null, null, null, null, null, null],
+    4: [4, null, null, null, null, null, null, null],
+    5: [5, null, null, null, null, null, null, null],
+    6: [6, null, null, null, null, null, null, null],
+    7: [7, null, null, null, null, null, null, null],
+  };
+
+  const phrases = {
+    0: phrasePu1A,
+    1: phrasePu1B,
+    2: phrasePu2A,
+    3: phrasePu2B,
+    4: phraseWavA,
+    5: phraseWavB,
+    6: phraseNoiA,
+    7: phraseNoiB,
+  };
+
   const songRows = [
-    { PU1: 0, PU2: null, WAV: 2, NOI: 3 },
-    { PU1: 0, PU2: 1, WAV: 2, NOI: 3 }
+    { PU1: 0, PU2: 2, WAV: 4, NOI: 6 },
+    { PU1: 1, PU2: 3, WAV: 5, NOI: 7 },
+    { PU1: null, PU2: null, WAV: null, NOI: null },
+    { PU1: null, PU2: null, WAV: null, NOI: null },
+    { PU1: null, PU2: null, WAV: null, NOI: null },
+    { PU1: null, PU2: null, WAV: null, NOI: null },
+    { PU1: null, PU2: null, WAV: null, NOI: null },
+    { PU1: null, PU2: null, WAV: null, NOI: null },
   ];
 
   return {
     songRows,
     chains,
-    phrases
+    phrases,
   };
-};
+}
 
 /**
  * Clone profond d'une phrase (16 steps).

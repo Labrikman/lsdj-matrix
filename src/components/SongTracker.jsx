@@ -91,7 +91,7 @@ export default function SongTracker({
 }) {
   // --- Fallbacks locaux si certaines props ne sont pas fournies par App.jsx ---
   const [localSong, setLocalSong] = useState(() => createInitialSong());
-  const [localBpm, setLocalBpm] = useState(140);
+  const [localBpm, setLocalBpm] = useState(120);
   const [localGroove, setLocalGroove] = useState([6, 6]);
   const fallbackAudioCtxRef = useRef(null);
   const fileInputRef = useRef(null);

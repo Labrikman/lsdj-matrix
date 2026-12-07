@@ -140,12 +140,6 @@ export function createInitialSongData() {
   const songRows = [
     { PU1: 0, PU2: 2, WAV: 4, NOI: 6 },
     { PU1: 1, PU2: 3, WAV: 5, NOI: 7 },
-    { PU1: null, PU2: null, WAV: null, NOI: null },
-    { PU1: null, PU2: null, WAV: null, NOI: null },
-    { PU1: null, PU2: null, WAV: null, NOI: null },
-    { PU1: null, PU2: null, WAV: null, NOI: null },
-    { PU1: null, PU2: null, WAV: null, NOI: null },
-    { PU1: null, PU2: null, WAV: null, NOI: null },
   ];
 
   return {

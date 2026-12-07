@@ -9,7 +9,8 @@ import {
   Cpu,
   Terminal
 } from 'lucide-react';
-import { NOTES, toHex } from '../utils/musicMath';
+import { toHex } from '../utils/musicMath';
+import { createInitialSong } from '../utils/songModel';
 import {
   createLsdsngBinary,
   createLsdjSavBinary,
@@ -17,22 +18,86 @@ import {
   downloadBinaryFile
 } from '../utils/lsdjBinary';
 
-export default function ExportStudio({ songState }) {
+export default function ExportStudio({
+  songState,
+  song,
+  songData,
+  tableRows,
+  tableSteps,
+  groove,
+  grooveEven,
+  grooveOdd,
+  bpm,
+  waveSamples,
+  rootNote,
+  octave,
+}) {
   const [songName, setSongName] = useState('MATRIX01');
   const [romInfo, setRomInfo] = useState(null);
   const [romBaseFilename, setRomBaseFilename] = useState('lsdj');
   const [isDragging, setIsDragging] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
 
-  // Génération réactive en temps réel des buffers binaires .lsdsng et .sav
+  const normalizedState = useMemo(() => {
+    const src = songState && typeof songState === 'object' ? songState : {};
+    const resolvedSong = src.songData ?? src.song ?? songData ?? song ?? createInitialSong();
+    const resolvedTable = Array.isArray(src.tableRows)
+      ? src.tableRows
+      : Array.isArray(src.tableSteps)
+        ? src.tableSteps
+        : Array.isArray(tableRows)
+          ? tableRows
+          : Array.isArray(tableSteps)
+            ? tableSteps
+            : [];
+    const resolvedWave = Array.isArray(src.waveSamples)
+      ? src.waveSamples
+      : Array.isArray(waveSamples)
+        ? waveSamples
+        : Array.from({ length: 32 }, (_, i) => Math.round(7.5 + 7.5 * Math.sin((i / 32) * Math.PI * 2)));
+    const resolvedGrooveEven =
+      typeof src.grooveEven === 'number'
+        ? src.grooveEven
+        : typeof grooveEven === 'number'
+          ? grooveEven
+          : Array.isArray(groove)
+            ? (groove[0] ?? 6)
+            : 6;
+    const resolvedGrooveOdd =
+      typeof src.grooveOdd === 'number'
+        ? src.grooveOdd
+        : typeof grooveOdd === 'number'
+          ? grooveOdd
+          : Array.isArray(groove)
+            ? (groove[1] ?? 6)
+            : 6;
+    const resolvedBpm =
+      typeof src.bpm === 'number' ? src.bpm : typeof bpm === 'number' ? bpm : 140;
+
+    return {
+      songData: {
+        songRows: Array.isArray(resolvedSong?.songRows) ? resolvedSong.songRows : [],
+        chains: resolvedSong?.chains && typeof resolvedSong.chains === 'object' ? resolvedSong.chains : {},
+        phrases: resolvedSong?.phrases && typeof resolvedSong.phrases === 'object' ? resolvedSong.phrases : {},
+      },
+      tableRows: resolvedTable,
+      waveSamples: resolvedWave,
+      grooveEven: resolvedGrooveEven,
+      grooveOdd: resolvedGrooveOdd,
+      bpm: resolvedBpm,
+      rootNote: typeof src.rootNote === 'number' ? src.rootNote : (rootNote ?? 0),
+      octave: typeof src.octave === 'number' ? src.octave : (octave ?? 4),
+    };
+  }, [songState, song, songData, tableRows, tableSteps, groove, grooveEven, grooveOdd, bpm, waveSamples, rootNote, octave]);
+
   const lsdsngPackage = useMemo(
-    () => createLsdsngBinary(songName, songState),
-    [songName, songState]
+    () => createLsdsngBinary(songName, normalizedState),
+    [songName, normalizedState]
   );
 
   const savPackage = useMemo(
-    () => createLsdjSavBinary(songName, songState),
-    [songName, songState]
+    () => createLsdjSavBinary(songName, normalizedState),
+    [songName, normalizedState]
   );
 
   const notify = (msg) => {
@@ -40,26 +105,23 @@ export default function ExportStudio({ songState }) {
     setTimeout(() => setStatusMessage(''), 4000);
   };
 
-  // Téléchargement direct .lsdsng
   const handleDownloadLsdsng = () => {
     const cleanName = (songName.trim() || 'MATRIX01').toUpperCase().replace(/[^A-Z0-9_-]/g, '');
     downloadBinaryFile(lsdsngPackage.bytes, `${cleanName}.lsdsng`);
     notify(`Fichier ${cleanName}.lsdsng généré (${lsdsngPackage.bytes.length} octets compressés RLE).`);
   };
 
-  // Téléchargement direct .sav (128 Ko SRAM)
   const handleDownloadSav = (customFilename = null) => {
     const targetName = customFilename || `${romBaseFilename}.sav`;
     downloadBinaryFile(savPackage.bytes, targetName);
     notify(`Sauvegarde SRAM ${targetName} (131 072 octets / 128 Ko) téléchargée !`);
   };
 
-  // Chargement d'une ROM Game Boy (.gb / .gbc) par l'utilisateur
   const processRomFile = async (file) => {
     if (!file) return;
     try {
       const buffer = await file.arrayBuffer();
-      const parsed = inspectAndPatchGbRom(buffer, songState.waveSamples);
+      const parsed = inspectAndPatchGbRom(buffer, normalizedState.waveSamples);
       const baseName = file.name.replace(/\.(gb|gbc|rom)$/i, '') || 'lsdj';
       setRomBaseFilename(baseName);
       setRomInfo(parsed);
@@ -78,9 +140,9 @@ export default function ExportStudio({ songState }) {
     notify(`ROM patchée téléchargée : ${outName} (Header Checksum 0x014D recalculé).`);
   };
 
-  // Hex Dump Live (64 premiers octets du fichier .lsdsng généré)
   const hexDumpLines = useMemo(() => {
-    const preview = lsdsngPackage.bytes.slice(0, 64);
+    const bytes = lsdsngPackage?.bytes || new Uint8Array(0);
+    const preview = bytes.slice(0, 64);
     const lines = [];
     for (let offset = 0; offset < preview.length; offset += 16) {
       const slice = preview.slice(offset, offset + 16);
@@ -93,15 +155,16 @@ export default function ExportStudio({ songState }) {
       lines.push({
         addr: offset.toString(16).toUpperCase().padStart(4, '0'),
         hex: hexCols.padEnd(47, ' '),
-        ascii: asciiCols
+        ascii: asciiCols,
       });
     }
     return lines;
   }, [lsdsngPackage]);
 
+  const activeTableCount = normalizedState.tableRows.filter((r) => Boolean(r?.active)).length;
+
   return (
     <div className="space-y-6">
-      {/* En-tête */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#00FF41]/30 pb-4">
         <div>
           <h2 className="text-xl font-bold tracking-wider text-[#00FF41] flex items-center gap-2">
@@ -121,24 +184,23 @@ export default function ExportStudio({ songState }) {
         )}
       </div>
 
-      {/* Résumé de l'état synchronisé */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-black/75 border border-[#00FF41]/35 rounded-lg p-4 text-xs">
         <div>
           <span className="text-[#00FF41]/60 block">SONG TRACKER</span>
           <span className="text-sm font-bold text-[#00FF41]">
-            {songState.songData?.songRows?.length || 1} lignes • {Object.keys(songState.songData?.phrases || {}).length} phrases
+            {normalizedState.songData.songRows.length || 1} lignes • {Object.keys(normalizedState.songData.phrases).length} phrases
           </span>
         </div>
         <div>
           <span className="text-[#00FF41]/60 block">TEMPO & GROOVE 00</span>
           <span className="text-sm font-bold text-[#00FF41]">
-            {songState.bpm} BPM (T{toHex(songState.bpm, 2)}) • {toHex(songState.grooveEven, 2)}/{toHex(songState.grooveOdd, 2)}
+            {normalizedState.bpm} BPM (T{toHex(normalizedState.bpm, 2)}) • {toHex(normalizedState.grooveEven, 2)}/{toHex(normalizedState.grooveOdd, 2)}
           </span>
         </div>
         <div>
           <span className="text-[#00FF41]/60 block">TABLE 00</span>
           <span className="text-sm font-bold text-[#00FF41]">
-            {songState.tableRows.filter((r) => r.active).length} steps actifs
+            {activeTableCount} steps actifs
           </span>
         </div>
         <div>
@@ -149,7 +211,6 @@ export default function ExportStudio({ songState }) {
         </div>
       </div>
 
-      {/* Nom du projet + Boutons d'export direct (.LSDSNG & .SAV) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-6 bg-[#020703] border border-[#00FF41]/50 rounded-lg p-5 space-y-4">
           <h3 className="text-sm font-bold text-[#00FF41] flex items-center gap-2 border-b border-[#00FF41]/30 pb-2">
@@ -200,7 +261,6 @@ export default function ExportStudio({ songState }) {
           </p>
         </div>
 
-        {/* 2. Inspecteur & Patcher de ROM Game Boy (.gb) */}
         <div className="lg:col-span-6 bg-[#020703] border border-[#00FF41]/50 rounded-lg p-5 space-y-4">
           <h3 className="text-sm font-bold text-[#00FF41] flex items-center gap-2 border-b border-[#00FF41]/30 pb-2">
             <Cpu className="w-4 h-4" />
@@ -294,7 +354,6 @@ export default function ExportStudio({ songState }) {
         </div>
       </div>
 
-      {/* Inspecteur Hex Dump Live */}
       <div className="bg-black/90 border border-[#00FF41]/40 rounded-lg p-4">
         <div className="flex items-center justify-between text-xs font-bold text-[#00FF41]/80 mb-2 border-b border-[#00FF41]/25 pb-1.5">
           <span className="flex items-center gap-2">

@@ -2,40 +2,58 @@ import React, { useState, useMemo } from 'react';
 import { BookOpen, Terminal, Search } from 'lucide-react';
 import { LSDJ_COMMANDS } from '../data/lsdjCommands';
 
+const safeCommands = Array.isArray(LSDJ_COMMANDS) && LSDJ_COMMANDS.length > 0 ? LSDJ_COMMANDS : [];
+
 export default function CommandGrimoire() {
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCmd, setSelectedCmd] = useState('V');
+  const [selectedCmd, setSelectedCmd] = useState(safeCommands[0]?.cmd || 'V');
   const [hexInput, setHexInput] = useState('42');
 
   const filteredCommands = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    if (!q) return LSDJ_COMMANDS;
-    return LSDJ_COMMANDS.filter(
+    if (!q) return safeCommands;
+    return safeCommands.filter(
       (c) =>
-        c.cmd.toLowerCase().includes(q) ||
-        c.name.toLowerCase().includes(q) ||
-        c.shortDesc.toLowerCase().includes(q) ||
-        c.details.toLowerCase().includes(q)
+        (c.cmd || '').toLowerCase().includes(q) ||
+        (c.name || '').toLowerCase().includes(q) ||
+        (c.shortDesc || '').toLowerCase().includes(q) ||
+        (c.details || '').toLowerCase().includes(q)
     );
   }, [searchTerm]);
 
   const activeCommandObj = useMemo(
-    () => LSDJ_COMMANDS.find((c) => c.cmd === selectedCmd) || LSDJ_COMMANDS[0],
+    () =>
+      safeCommands.find((c) => c.cmd === selectedCmd) ||
+      safeCommands[0] || {
+        cmd: 'V',
+        name: 'VIBRATO',
+        syntax: 'Vxy',
+        xLabel: 'SPEED',
+        yLabel: 'DEPTH',
+        shortDesc: 'Modulation de hauteur',
+        details: 'Applique un vibrato périodique sur la note.',
+        decode: (val) => `Vitesse $${((val >> 4) & 0xf).toString(16).toUpperCase()}, Profondeur $${(val & 0xf).toString(16).toUpperCase()}`,
+      },
     [selectedCmd]
   );
 
   const decodedSim = useMemo(() => {
-    const clean = hexInput.replace(/[^0-9A-Fa-f]/g, '').slice(0, 2).padEnd(2, '0');
+    const clean = (hexInput || '').replace(/[^0-9A-Fa-f]/g, '').slice(0, 2).padEnd(2, '0');
     const numeric = parseInt(clean, 16) || 0;
     const x = (numeric >> 4) & 0xf;
     const y = numeric & 0xf;
+    const interpretation =
+      typeof activeCommandObj.decode === 'function'
+        ? activeCommandObj.decode(numeric)
+        : `Octet $${clean.toUpperCase()} (X=${x}, Y=${y})`;
+
     return {
       hexStr: clean.toUpperCase(),
       numeric,
       x,
       y,
       binary: numeric.toString(2).padStart(8, '0'),
-      interpretation: activeCommandObj.decode(numeric)
+      interpretation,
     };
   }, [hexInput, activeCommandObj]);
 
@@ -51,7 +69,6 @@ export default function CommandGrimoire() {
         </p>
       </div>
 
-      {/* Simulateur Interactif */}
       <div className="bg-[#020804] border-2 border-[#00FF41]/60 rounded-lg p-5 shadow-[0_0_25px_rgba(0,255,65,0.12)]">
         <div className="text-xs font-bold uppercase tracking-wider text-[#00FF41]/80 mb-3 flex items-center gap-2">
           <Terminal className="w-4 h-4" />
@@ -66,9 +83,9 @@ export default function CommandGrimoire() {
               onChange={(e) => setSelectedCmd(e.target.value)}
               className="bg-black border border-[#00FF41] rounded px-3 py-2.5 text-lg font-bold text-[#00FF41] focus:outline-none"
             >
-              {LSDJ_COMMANDS.map((c) => (
-                <option key={c.cmd} value={c.cmd}>
-                  {c.cmd} - {c.name.split(' ')[0]}
+              {safeCommands.map((c, idx) => (
+                <option key={c.cmd ?? idx} value={c.cmd}>
+                  {c.cmd} - {(c.name || '').split(' ')[0]}
                 </option>
               ))}
             </select>
@@ -90,14 +107,14 @@ export default function CommandGrimoire() {
 
           <div className="md:col-span-7 grid grid-cols-3 gap-2 text-xs">
             <div className="bg-black/80 border border-[#00FF41]/30 p-2.5 rounded">
-              <div className="text-[#00FF41]/60">NIBBLE X ({activeCommandObj.xLabel})</div>
+              <div className="text-[#00FF41]/60">NIBBLE X ({activeCommandObj.xLabel || 'X'})</div>
               <div className="text-base font-bold mt-0.5">
                 ${decodedSim.x.toString(16).toUpperCase()} <span className="text-xs font-normal">(Déc: {decodedSim.x})</span>
               </div>
             </div>
 
             <div className="bg-black/80 border border-[#00FF41]/30 p-2.5 rounded">
-              <div className="text-[#00FF41]/60">NIBBLE Y ({activeCommandObj.yLabel})</div>
+              <div className="text-[#00FF41]/60">NIBBLE Y ({activeCommandObj.yLabel || 'Y'})</div>
               <div className="text-base font-bold mt-0.5">
                 ${decodedSim.y.toString(16).toUpperCase()} <span className="text-xs font-normal">(Déc: {decodedSim.y})</span>
               </div>
@@ -122,7 +139,6 @@ export default function CommandGrimoire() {
         </div>
       </div>
 
-      {/* Recherche */}
       <div className="relative">
         <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#00FF41]/60" />
         <input
@@ -134,13 +150,12 @@ export default function CommandGrimoire() {
         />
       </div>
 
-      {/* Cartes Commandes */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {filteredCommands.map((item) => {
+        {filteredCommands.map((item, idx) => {
           const isSelected = selectedCmd === item.cmd;
           return (
             <div
-              key={item.cmd}
+              key={item.cmd ?? idx}
               onClick={() => setSelectedCmd(item.cmd)}
               className={`p-4 rounded-lg border transition-all cursor-pointer ${
                 isSelected

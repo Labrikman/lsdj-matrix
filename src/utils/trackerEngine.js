@@ -3,9 +3,43 @@
 // ============================================================================
 
 import { CHANNELS } from './songModel';
-import { createPulseWave, createCustomWaveFromSamples, playSynthDrum } from './audioEngine';
+import {
+  playSynthDrum,
+  createPulseWave,
+  createCustomWaveFromSamples
+} from './audioEngine';
 
 const DMG_TICK_HZ = 59.7275; // Fréquence V-Blank matérielle Game Boy DMG-01
+
+const pulseWaveCache = new WeakMap();
+const customWaveCache = new WeakMap();
+
+function getCachedPulseWave(ctx, duty) {
+  let map = pulseWaveCache.get(ctx);
+  if (!map) {
+    map = new Map();
+    pulseWaveCache.set(ctx, map);
+  }
+  const key = Number(duty).toFixed(4);
+  if (!map.has(key)) {
+    map.set(key, createPulseWave(ctx, duty));
+  }
+  return map.get(key);
+}
+
+function getCachedCustomWave(ctx, samples) {
+  const safe = Array.isArray(samples) ? samples.slice(0, 32) : [];
+  const sig = safe.join(',');
+  let map = customWaveCache.get(ctx);
+  if (!map) {
+    map = new Map();
+    customWaveCache.set(ctx, map);
+  }
+  if (!map.has(sig)) {
+    map.set(sig, createCustomWaveFromSamples(ctx, safe));
+  }
+  return map.get(sig);
+}
 
 /**
  * Déclenche une note sur un canal Game Boy précis à l'instant exact `time` (Web Audio Clock).
@@ -17,21 +51,21 @@ export const scheduleChannelStep = ({
   time,
   stepDurationSec,
   tableRows,
-  waveSamples
+  waveSamples,
+  destination
 }) => {
   if (!ctx || !stepData || stepData.note === null || stepData.note === undefined) return;
 
+  const outNode = destination || ctx.destination;
   const baseFreq = 440 * Math.pow(2, (stepData.note - 69) / 12);
   const inst = stepData.inst ?? (channel === 'WAV' ? 2 : channel === 'NOI' ? 3 : 1);
 
-  // Gestion commande Kxx (Kill note après XX ticks)
   let effectiveDuration = stepDurationSec * 0.92;
   if (stepData.cmd === 'K') {
     const killTicks = parseInt(stepData.val, 16) || 1;
     effectiveDuration = Math.max(0.02, Math.min(effectiveDuration, killTicks / DMG_TICK_HZ));
   }
 
-  // --- CANAL NOISE (DRUMS SYNTHÉTISÉS) ---
   if (channel === 'NOI' || inst === 3) {
     let drumType = 'hihat';
     let pitchDrop = 0;
@@ -55,29 +89,29 @@ export const scheduleChannelStep = ({
       drumPitch: stepData.note,
       pitchDrop,
       drumDecay,
-      noiseMode
+      noiseMode,
+      time,
+      destination: outNode
     });
     return;
   }
 
-  // --- CANAUX PU1, PU2 & WAV ---
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
 
   if (channel === 'WAV' || inst === 2) {
-    osc.setPeriodicWave(createCustomWaveFromSamples(ctx, waveSamples));
+    osc.setPeriodicWave(getCachedCustomWave(ctx, waveSamples));
     gain.gain.setValueAtTime(0.24, time);
     gain.gain.exponentialRampToValueAtTime(0.001, time + effectiveDuration);
   } else {
     const duty = inst === 0 ? 0.5 : 0.25;
-    osc.setPeriodicWave(createPulseWave(ctx, duty));
+    osc.setPeriodicWave(getCachedPulseWave(ctx, duty));
     gain.gain.setValueAtTime(0.14, time);
     gain.gain.exponentialRampToValueAtTime(0.001, time + effectiveDuration);
   }
 
   osc.frequency.setValueAtTime(baseFreq, time);
 
-  // Si Instrument 00 ou commande A00 : exécution des arpèges de la Table 00 à 60 Hz
   if ((inst === 0 || stepData.cmd === 'A') && Array.isArray(tableRows) && tableRows.length > 0) {
     const activeRows = tableRows.filter((r) => r.active);
     if (activeRows.length > 0) {
@@ -92,7 +126,6 @@ export const scheduleChannelStep = ({
     }
   }
 
-  // Gestion Pitch Bend Pxx (descendant/montant)
   if (stepData.cmd === 'P') {
     const pByte = parseInt(stepData.val, 16) || 0;
     if (pByte > 0) {
@@ -103,7 +136,7 @@ export const scheduleChannelStep = ({
   }
 
   osc.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(outNode);
   osc.start(time);
   osc.stop(time + effectiveDuration + 0.01);
 };
@@ -177,7 +210,7 @@ export class LsdjTrackerPlayer {
     if (mutedChannels) this.mutedChannels = mutedChannels;
     if (typeof selectedChain === 'number') this.selectedChain = selectedChain;
   }
-  
+
   getStepDurationSec(bpm, grooveEven, grooveOdd, stepIdx) {
     const ticksForStep = stepIdx % 2 === 0 ? grooveEven : grooveOdd;
     // Standard LSDJ : 24 ticks par beat (4 steps de 6 ticks)
@@ -197,7 +230,7 @@ export class LsdjTrackerPlayer {
       soloChannel
     } = state;
 
-    const currentSongRowObj = songData.songRows[this.songRow] || songData.songRows[0];
+    const currentSongRowObj = songData?.songRows?.[this.songRow] || songData?.songRows?.[0];
     if (!currentSongRowObj) return;
 
     const stepDurationSec = this.getStepDurationSec(bpm, grooveEven, grooveOdd, this.phraseStep);
@@ -216,18 +249,18 @@ export class LsdjTrackerPlayer {
 
     CHANNELS.forEach((ch) => {
       if (soloChannel && soloChannel !== ch) return;
-      if (!soloChannel && mutedChannels[ch]) return;
+      if (!soloChannel && mutedChannels?.[ch]) return;
 
       const chainId = currentSongRowObj[ch];
       if (chainId === null || chainId === undefined) return;
 
-      const chainArr = songData.chains[chainId];
+      const chainArr = songData?.chains?.[chainId];
       if (!chainArr) return;
 
       const phraseId = chainArr[this.chainRow];
       if (phraseId === null || phraseId === undefined) return;
 
-      const phraseArr = songData.phrases[phraseId];
+      const phraseArr = songData?.phrases?.[phraseId];
       if (!phraseArr) return;
 
       const stepData = phraseArr[this.phraseStep];
@@ -239,7 +272,8 @@ export class LsdjTrackerPlayer {
           time,
           stepDurationSec,
           tableRows,
-          waveSamples
+          waveSamples,
+          destination: state.getMasterBus ? state.getMasterBus(ctx) : undefined
         });
       }
     });
@@ -249,16 +283,16 @@ export class LsdjTrackerPlayer {
 
   advanceCursor(state) {
     const { songData } = state;
+    const rowsLen = Math.max(1, songData?.songRows?.length || 1);
     this.phraseStep += 1;
 
     if (this.phraseStep >= 16) {
       this.phraseStep = 0;
       this.chainRow += 1;
 
-      // Détermine la longueur utile de la Chain active (jusqu'au dernier slot non-null)
-      const currentRowObj = songData.songRows[this.songRow] || songData.songRows[0];
+      const currentRowObj = songData?.songRows?.[this.songRow] || songData?.songRows?.[0];
       let maxChainLen = 1;
-      if (currentRowObj) {
+      if (currentRowObj && songData?.chains) {
         CHANNELS.forEach((ch) => {
           const cid = currentRowObj[ch];
           if (cid !== null && cid !== undefined && songData.chains[cid]) {
@@ -276,7 +310,7 @@ export class LsdjTrackerPlayer {
       if (this.chainRow >= maxChainLen) {
         this.chainRow = 0;
         if (this.mode === 'song') {
-          this.songRow = (this.songRow + 1) % Math.max(1, songData.songRows.length);
+          this.songRow = (this.songRow + 1) % rowsLen;
         }
       }
     }
@@ -340,7 +374,7 @@ export class TrackerEngine extends LsdjTrackerPlayer {
     super.start({
       mode: params.mode || 'song',
       startSongRow: 0,
-      startChainRow: params.selectedChain ? 0 : 0
+      startChainRow: 0
     });
   }
 }

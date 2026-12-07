@@ -3,72 +3,77 @@ import { Clock } from 'lucide-react';
 import { toHex } from '../utils/musicMath';
 
 export default function GrooveSync({
+  bpm: bpmProp = 140,
+  setBpm: setBpmProp,
   groove,
   setGroove,
   grooveEven: grooveEvenProp,
   setGrooveEven: setGrooveEvenProp,
   grooveOdd: grooveOddProp,
   setGrooveOdd: setGrooveOddProp,
-  bpm = 140,
-  setBpm,
 }) {
+  const [localBpm, setLocalBpm] = useState(140);
+  const [localGroove, setLocalGroove] = useState([6, 6]);
+  const [phraseCount, setPhraseCount] = useState(4);
+
+  const bpm = typeof bpmProp === 'number' && !Number.isNaN(bpmProp) ? bpmProp : localBpm;
+  const setBpm = (val) => {
+    const next = typeof val === 'function' ? val(bpm) : val;
+    const clamped = Math.max(40, Math.min(255, Number(next) || 120));
+    if (typeof setBpmProp === 'function') setBpmProp(clamped);
+    else setLocalBpm(clamped);
+  };
+
   const grooveEven =
-    typeof grooveEvenProp === 'number'
+    typeof grooveEvenProp === 'number' && !Number.isNaN(grooveEvenProp)
       ? grooveEvenProp
       : Array.isArray(groove) && typeof groove[0] === 'number'
         ? groove[0]
-        : 6;
+        : localGroove[0];
 
   const grooveOdd =
-    typeof grooveOddProp === 'number'
+    typeof grooveOddProp === 'number' && !Number.isNaN(grooveOddProp)
       ? grooveOddProp
       : Array.isArray(groove) && typeof groove[1] === 'number'
         ? groove[1]
-        : 6;
+        : localGroove[1];
 
-  const setGrooveEven = (valOrFn) => {
-    const nextEven = typeof valOrFn === 'function' ? valOrFn(grooveEven) : valOrFn;
-    if (typeof setGrooveEvenProp === 'function') {
-      setGrooveEvenProp(nextEven);
-    } else if (typeof setGroove === 'function') {
-      setGroove((prev) => {
-        const curr = Array.isArray(prev) ? prev : [grooveEven, grooveOdd];
-        return [nextEven, curr[1] ?? grooveOdd];
-      });
-    }
+  const setGroovePair = (nextEven, nextOdd) => {
+    const e = Math.max(1, Math.min(15, Number(nextEven) || 1));
+    const o = Math.max(1, Math.min(15, Number(nextOdd) || 1));
+    if (typeof setGrooveEvenProp === 'function') setGrooveEvenProp(e);
+    if (typeof setGrooveOddProp === 'function') setGrooveOddProp(o);
+    if (typeof setGroove === 'function') setGroove([e, o]);
+    setLocalGroove([e, o]);
   };
 
-  const setGrooveOdd = (valOrFn) => {
-    const nextOdd = typeof valOrFn === 'function' ? valOrFn(grooveOdd) : valOrFn;
-    if (typeof setGrooveOddProp === 'function') {
-      setGrooveOddProp(nextOdd);
-    } else if (typeof setGroove === 'function') {
-      setGroove((prev) => {
-        const curr = Array.isArray(prev) ? prev : [grooveEven, grooveOdd];
-        return [curr[0] ?? grooveEven, nextOdd];
-      });
-    }
+  const setGrooveEven = (val) => {
+    const next = typeof val === 'function' ? val(grooveEven) : val;
+    setGroovePair(next, grooveOdd);
   };
-  
-  const [phraseCount, setPhraseCount] = useState(4);
+
+  const setGrooveOdd = (val) => {
+    const next = typeof val === 'function' ? val(grooveOdd) : val;
+    setGroovePair(grooveEven, next);
+  };
 
   const applyGroovePreset = (even, odd) => {
-    setGrooveEven(even);
-    setGrooveOdd(odd);
+    setGroovePair(even, odd);
   };
 
   const stats = useMemo(() => {
-    const avgTicksPerStep = (grooveEven + grooveOdd) / 2;
-    const ticksPerBeat = avgTicksPerStep * 4;
+    const totalPerPair = Math.max(1, grooveEven + grooveOdd);
+    const avgTicksPerStep = totalPerPair / 2;
+    const ticksPerBeat = Math.max(1, avgTicksPerStep * 4);
     const effectiveBpm = bpm * (24 / ticksPerBeat);
-    const ticksPerSecond = (bpm * 24) / 60;
+    const ticksPerSecond = Math.max(0.1, (bpm * 24) / 60);
     const msPerTick = 1000 / ticksPerSecond;
 
     const evenStepMs = grooveEven * msPerTick;
     const oddStepMs = grooveOdd * msPerTick;
     const pairMs = evenStepMs + oddStepMs;
 
-    const swingRatio = ((grooveEven / (grooveEven + grooveOdd)) * 100).toFixed(1);
+    const swingRatio = ((grooveEven / totalPerPair) * 100).toFixed(1);
     const offbeatDelayEven = Math.round(grooveEven / 2);
     const offbeatDelayOdd = Math.round(grooveOdd / 2);
 
@@ -76,7 +81,7 @@ export default function GrooveSync({
     const totalLoopSec = phraseDurationSec * phraseCount;
 
     return {
-      ticksPerBeat,
+      ticksPerBeat: ticksPerBeat.toFixed(1),
       effectiveBpm: effectiveBpm.toFixed(2),
       msPerTick: msPerTick.toFixed(2),
       evenStepMs: evenStepMs.toFixed(1),
@@ -85,7 +90,7 @@ export default function GrooveSync({
       offbeatDelayEven,
       offbeatDelayOdd,
       phraseDurationSec: phraseDurationSec.toFixed(3),
-      totalLoopSec: totalLoopSec.toFixed(3)
+      totalLoopSec: totalLoopSec.toFixed(3),
     };
   }, [bpm, grooveEven, grooveOdd, phraseCount]);
 
@@ -101,7 +106,6 @@ export default function GrooveSync({
         </p>
       </div>
 
-      {/* Presets */}
       <div className="flex flex-wrap gap-2">
         {[
           { label: 'Standard 6/6 (Droit)', e: 6, o: 6 },
@@ -109,7 +113,7 @@ export default function GrooveSync({
           { label: 'Light Swing 7/5 (House / Funk)', e: 7, o: 5 },
           { label: 'Hard Swing 8/4 (Triplet / Hip-Hop)', e: 8, o: 4 },
           { label: 'Heavy Shuffle 9/3', e: 9, o: 3 },
-          { label: 'Half-Time 12/12', e: 12, o: 12 }
+          { label: 'Half-Time 12/12', e: 12, o: 12 },
         ].map((p) => (
           <button
             key={p.label}
@@ -125,7 +129,6 @@ export default function GrooveSync({
         ))}
       </div>
 
-      {/* Contrôles principaux */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-black/75 border border-[#00FF41]/40 rounded-lg p-4">
           <div className="flex justify-between items-center mb-2">
@@ -216,7 +219,6 @@ export default function GrooveSync({
         </div>
       </div>
 
-      {/* Résultats & Visualiseur */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-[#020703] border border-[#00FF41]/50 rounded-lg p-5 space-y-4">
           <h3 className="text-sm font-bold text-[#00FF41] border-b border-[#00FF41]/30 pb-2">

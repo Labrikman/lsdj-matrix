@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Play, Square, Copy, Check, Cpu, Sparkles } from 'lucide-react';
 import {
   NOTES,
@@ -11,68 +11,69 @@ import {
 } from '../utils/musicMath';
 import { createPulseWave } from '../utils/audioEngine';
 
-const DEFAULT_TABLE_STEPS = Array.from({ length: 16 }, (_, i) => ({
-  tsp: i === 0 ? '00' : i === 1 ? '03' : i === 2 ? '07' : '00',
-  cmd1: i === 2 ? 'H' : '-',
-  val1: i === 2 ? '00' : '00',
-  cmd2: '-',
-  val2: '00',
-}));
-
-function normalizeTableSteps(raw) {
-  const arr = Array.isArray(raw) ? raw : [];
-  return Array.from({ length: 16 }, (_, i) => ({
-    ...DEFAULT_TABLE_STEPS[i],
-    ...(arr[i] && typeof arr[i] === 'object' ? arr[i] : {}),
+const makeFallbackRows = () =>
+  Array.from({ length: 16 }, (_, i) => ({
+    step: i.toString(16).toUpperCase().padStart(2, '0'),
+    vol: '0F',
+    tsp: i === 0 ? '00' : i === 1 ? '03' : i === 2 ? '07' : '00',
+    semitone: i === 0 ? 0 : i === 1 ? 3 : i === 2 ? 7 : 0,
+    cmd1: i === 2 ? 'H00' : '---',
+    cmd2: '---',
+    active: i <= 2,
   }));
+
+function normalizeRows(raw) {
+  const base = makeFallbackRows();
+  if (!Array.isArray(raw) || raw.length === 0) return base;
+  return Array.from({ length: 16 }, (_, i) => {
+    const r = raw[i] && typeof raw[i] === 'object' ? raw[i] : {};
+    const stepHex =
+      typeof r.step === 'string' && r.step.trim()
+        ? r.step
+        : i.toString(16).toUpperCase().padStart(2, '0');
+    const vol = typeof r.vol === 'string' && r.vol.trim() ? r.vol : '0F';
+    const tsp = typeof r.tsp === 'string' && r.tsp.trim() ? r.tsp : '00';
+    const parsedTsp = parseInt(tsp, 16);
+    const semitone =
+      typeof r.semitone === 'number' && !Number.isNaN(r.semitone)
+        ? r.semitone
+        : !Number.isNaN(parsedTsp)
+          ? parsedTsp > 127
+            ? parsedTsp - 256
+            : parsedTsp
+          : 0;
+
+    return {
+      ...base[i],
+      ...r,
+      step: stepHex,
+      vol,
+      tsp,
+      semitone,
+      cmd1: typeof r.cmd1 === 'string' && r.cmd1.trim() ? r.cmd1 : '---',
+      cmd2: typeof r.cmd2 === 'string' && r.cmd2.trim() ? r.cmd2 : '---',
+      active: typeof r.active === 'boolean' ? r.active : i <= 2,
+    };
+  });
 }
 
 export default function TableArchitect({
-  tableSteps,
-  setTableSteps,
+  ensureAudio,
+  rootNote: rootNoteProp,
+  setRootNote: setRootNoteProp,
+  octave: octaveProp,
+  setOctave: setOctaveProp,
+  bpm: bpmProp,
+  setBpm: setBpmProp,
   tableRows,
   setTableRows,
-  ensureAudio,
-  rootNote,
-  setRootNote,
-  octave,
-  setOctave,
-  bpm,
-  setBpm,
+  tableSteps,
+  setTableSteps
 }) {
-  const [localSteps, setLocalSteps] = React.useState(() =>
-    normalizeTableSteps(tableSteps ?? tableRows)
-  );
-
-  const safeSteps = React.useMemo(
-    () => normalizeTableSteps(tableSteps ?? tableRows ?? localSteps),
-    [tableSteps, tableRows, localSteps]
-  );
-
-  const updateSteps = React.useCallback(
-    (updater) => {
-      const externalSetter =
-        typeof setTableSteps === 'function'
-          ? setTableSteps
-          : typeof setTableRows === 'function'
-            ? setTableRows
-            : null;
-
-      if (externalSetter) {
-        externalSetter((prev) => {
-          const current = normalizeTableSteps(prev ?? tableSteps ?? tableRows ?? localSteps);
-          const next = typeof updater === 'function' ? updater(current) : updater;
-          return normalizeTableSteps(next);
-        });
-      } else {
-        setLocalSteps((prev) => {
-          const next = typeof updater === 'function' ? updater(prev) : updater;
-          return normalizeTableSteps(next);
-        });
-      }
-    },
-    [setTableSteps, setTableRows, tableSteps, tableRows, localSteps]
-  );
+  const [localRootNote, setLocalRootNote] = useState(0);
+  const [localOctave, setLocalOctave] = useState(4);
+  const [localBpm, setLocalBpm] = useState(140);
+  const [localRows, setLocalRows] = useState(() => makeFallbackRows());
 
   const [chordType, setChordType] = useState('minor');
   const [patternType, setPatternType] = useState('arpUp');
@@ -82,8 +83,75 @@ export default function TableArchitect({
   const [currentStep, setCurrentStep] = useState(-1);
   const [copied, setCopied] = useState(false);
 
+  const fallbackAudioRef = useRef(null);
+
+  const safeEnsureAudio = useCallback(() => {
+    if (typeof ensureAudio === 'function') {
+      return ensureAudio();
+    }
+    if (typeof window === 'undefined') return null;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!fallbackAudioRef.current || fallbackAudioRef.current.state === 'closed') {
+      fallbackAudioRef.current = new AudioCtx();
+    }
+    if (fallbackAudioRef.current.state === 'suspended') {
+      fallbackAudioRef.current.resume().catch(() => {});
+    }
+    return fallbackAudioRef.current;
+  }, [ensureAudio]);
+
+  const rootNote = typeof rootNoteProp === 'number' ? rootNoteProp : localRootNote;
+  const setRootNote = (val) => {
+    const next = typeof val === 'function' ? val(rootNote) : val;
+    if (typeof setRootNoteProp === 'function') setRootNoteProp(next);
+    else setLocalRootNote(next);
+  };
+
+  const octave = typeof octaveProp === 'number' ? octaveProp : localOctave;
+  const setOctave = (val) => {
+    const next = typeof val === 'function' ? val(octave) : val;
+    if (typeof setOctaveProp === 'function') setOctaveProp(next);
+    else setLocalOctave(next);
+  };
+
+  const bpm = typeof bpmProp === 'number' ? bpmProp : localBpm;
+  const setBpm = (val) => {
+    const next = typeof val === 'function' ? val(bpm) : val;
+    if (typeof setBpmProp === 'function') setBpmProp(next);
+    else setLocalBpm(next);
+  };
+
+  const safeRows = normalizeRows(tableRows ?? tableSteps ?? localRows);
+
+  const updateTableRows = useCallback(
+    (updater) => {
+      const setter =
+        typeof setTableRows === 'function'
+          ? setTableRows
+          : typeof setTableSteps === 'function'
+            ? setTableSteps
+            : null;
+
+      if (setter) {
+        setter((prev) => {
+          const current = normalizeRows(prev ?? tableRows ?? tableSteps ?? localRows);
+          const next = typeof updater === 'function' ? updater(current) : updater;
+          return normalizeRows(next);
+        });
+      } else {
+        setLocalRows((prev) => {
+          const current = normalizeRows(prev);
+          const next = typeof updater === 'function' ? updater(current) : updater;
+          return normalizeRows(next);
+        });
+      }
+    },
+    [setTableRows, setTableSteps, tableRows, tableSteps, localRows]
+  );
+
   const regenerateFromPreset = (newChord, newPattern) => {
-    updateSteps(buildLsdjTableRows(newChord, newPattern));
+    updateTableRows(buildLsdjTableRows(newChord, newPattern));
   };
 
   useEffect(() => {
@@ -92,10 +160,10 @@ export default function TableArchitect({
       return;
     }
 
-    const ctx = ensureAudio();
+    const ctx = safeEnsureAudio();
     if (!ctx) return;
 
-    const tickMs = (1000 / 60) * ticksPerStep * (135 / bpm);
+    const tickMs = (1000 / 60) * ticksPerStep * (135 / Math.max(1, bpm));
     let stepIndex = 0;
 
     const osc = ctx.createOscillator();
@@ -114,9 +182,10 @@ export default function TableArchitect({
     osc.start();
 
     const triggerStep = () => {
-      if (!tableRows.length) return;
-      const row = tableRows[stepIndex];
-      setCurrentStep(stepIndex);
+      if (!safeRows.length) return;
+      const idx = ((stepIndex % safeRows.length) + safeRows.length) % safeRows.length;
+      const row = safeRows[idx];
+      setCurrentStep(idx);
 
       const freq = noteToFreq(rootNote, octave, row.semitone || 0);
       osc.frequency.setValueAtTime(freq, ctx.currentTime);
@@ -124,15 +193,15 @@ export default function TableArchitect({
       const volVal = parseInt(row.vol, 16);
       if (row.cmd1 === 'K00' || (!row.active && row.vol === '00')) {
         gainNode.gain.setValueAtTime(0.0001, ctx.currentTime);
-      } else if (volVal > 0) {
-        gainNode.gain.setValueAtTime((volVal / 15) * 0.2, ctx.currentTime);
+      } else if (!Number.isNaN(volVal) && volVal > 0) {
+        gainNode.gain.setValueAtTime((Math.min(15, volVal) / 15) * 0.2, ctx.currentTime);
       }
 
-      if (row.cmd1.startsWith('H')) {
+      if (typeof row.cmd1 === 'string' && row.cmd1.startsWith('H')) {
         const target = parseInt(row.cmd1.slice(1), 16) & 0x0f;
         stepIndex = target;
       } else {
-        stepIndex = (stepIndex + 1) % 16;
+        stepIndex = (idx + 1) % safeRows.length;
       }
     };
 
@@ -147,11 +216,11 @@ export default function TableArchitect({
         gainNode.disconnect();
       } catch (e) {}
     };
-  }, [isPlaying, tableRows, rootNote, octave, waveform, ticksPerStep, bpm, ensureAudio]);
+  }, [isPlaying, safeRows, rootNote, octave, waveform, ticksPerStep, bpm, safeEnsureAudio]);
 
   const handleCellChange = (index, field, value) => {
     const clean = value.toUpperCase().slice(0, 3);
-    updateSteps((prev) =>
+    updateTableRows((prev) =>
       prev.map((row, i) => {
         if (i !== index) return row;
         const updated = { ...row, [field]: clean, active: true };
@@ -168,9 +237,10 @@ export default function TableArchitect({
 
   const copyTableToClipboard = () => {
     const header = `// LSDJ TABLE 00 - ${NOTES[rootNote]}-${octave} ${CHORD_TYPES[chordType].name}\nSTEP | VOL | TSP | CMD1 | CMD2\n-----+-----+-----+------+-----`;
-    const body = safeSteps.map((r) => ` ${r.step}  | ${r.vol.padEnd(3)} | ${r.tsp.padEnd(3)} | ${r.cmd1.padEnd(4)} | ${r.cmd2.padEnd(4)}`)
+    const body = safeRows
+      .map((r) => ` ${r.step}  | ${r.vol.padEnd(3)} | ${r.tsp.padEnd(3)} | ${r.cmd1.padEnd(4)} | ${r.cmd2.padEnd(4)}`)
       .join('\n');
-    navigator.clipboard.writeText(`${header}\n${body}`);
+    navigator.clipboard?.writeText(`${header}\n${body}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -354,7 +424,7 @@ export default function TableArchitect({
                 </tr>
               </thead>
               <tbody>
-                {safeSteps.map((row, idx) => {
+                {safeRows.map((row, idx) => {
                   const isCurrent = currentStep === idx;
                   const totalSemis = rootNote + octave * 12 + (row.semitone || 0);
                   const resNote = NOTES[((totalSemis % 12) + 12) % 12];
@@ -362,7 +432,7 @@ export default function TableArchitect({
 
                   return (
                     <tr
-                      key={row.id ?? idx}
+                      key={row.step ?? idx}
                       className={`border-b border-[#00FF41]/15 transition-colors ${
                         isCurrent
                           ? 'bg-[#00FF41] text-black font-bold'

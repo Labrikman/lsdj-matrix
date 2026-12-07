@@ -1,7 +1,18 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Play, Square, Volume2, Copy, Check, Disc, Grid } from 'lucide-react';
 import { NOTES, WAVE_PRESETS, toHex } from '../utils/musicMath';
 import { playSynthDrum, createCustomWaveFromSamples } from '../utils/audioEngine';
+
+const makeDefaultWave = () =>
+  Array.from({ length: 32 }, (_, i) => Math.round(7.5 + 7.5 * Math.sin((i / 32) * Math.PI * 2)));
+
+function normalizeWave(raw) {
+  if (!Array.isArray(raw) || raw.length === 0) return makeDefaultWave();
+  return Array.from({ length: 32 }, (_, i) => {
+    const val = Number(raw[i]);
+    return Number.isFinite(val) ? Math.max(0, Math.min(15, Math.round(val))) : 8;
+  });
+}
 
 export default function DrumWaveLab({ ensureAudio, waveSamples, setWaveSamples }) {
   const [drumType, setDrumType] = useState('kick');
@@ -10,10 +21,50 @@ export default function DrumWaveLab({ ensureAudio, waveSamples, setWaveSamples }
   const [drumDecay, setDrumDecay] = useState(4);
   const [noiseMode, setNoiseMode] = useState('15bit');
 
+  const [localWave, setLocalWave] = useState(() => makeDefaultWave());
   const [isDrawingWave, setIsDrawingWave] = useState(false);
   const [isPlayingWave, setIsPlayingWave] = useState(false);
   const [waveNote, setWaveNote] = useState(36);
   const [copiedWave, setCopiedWave] = useState(false);
+  const fallbackAudioRef = useRef(null);
+
+  const safeEnsureAudio = useCallback(() => {
+    if (typeof ensureAudio === 'function') return ensureAudio();
+    if (typeof window === 'undefined') return null;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!fallbackAudioRef.current || fallbackAudioRef.current.state === 'closed') {
+      fallbackAudioRef.current = new AudioCtx();
+    }
+    if (fallbackAudioRef.current.state === 'suspended') {
+      fallbackAudioRef.current.resume().catch(() => {});
+    }
+    return fallbackAudioRef.current;
+  }, [ensureAudio]);
+
+  const safeWaveSamples = useMemo(
+    () => normalizeWave(waveSamples ?? localWave),
+    [waveSamples, localWave]
+  );
+
+  const updateWaveSamples = useCallback(
+    (updater) => {
+      if (typeof setWaveSamples === 'function') {
+        setWaveSamples((prev) => {
+          const current = normalizeWave(prev ?? waveSamples ?? localWave);
+          const next = typeof updater === 'function' ? updater(current) : updater;
+          return normalizeWave(next);
+        });
+      } else {
+        setLocalWave((prev) => {
+          const current = normalizeWave(prev);
+          const next = typeof updater === 'function' ? updater(current) : updater;
+          return normalizeWave(next);
+        });
+      }
+    },
+    [setWaveSamples, waveSamples, localWave]
+  );
 
   const selectDrumPreset = (type) => {
     setDrumType(type);
@@ -36,38 +87,39 @@ export default function DrumWaveLab({ ensureAudio, waveSamples, setWaveSamples }
   };
 
   const triggerDrumSound = () => {
-    const ctx = ensureAudio();
+    const ctx = safeEnsureAudio();
+    if (!ctx) return;
     playSynthDrum(ctx, { drumType, drumPitch, pitchDrop, drumDecay, noiseMode });
   };
 
   const drumLsdjHex = useMemo(() => {
-    const noteName = NOTES[drumPitch % 12];
+    const noteName = NOTES[((drumPitch % 12) + 12) % 12];
     const octave = Math.floor(drumPitch / 12) - 1;
     const pVal = pitchDrop === 0 ? '00' : toHex(256 - Math.min(120, pitchDrop * 2), 2);
     return {
       note: `${noteName}-${octave}`,
       envHex: `F${drumDecay}`,
       pVal,
-      shapeHex: noiseMode === '7bit' ? 'FF' : '00'
+      shapeHex: noiseMode === '7bit' ? 'FF' : '00',
     };
   }, [drumPitch, pitchDrop, drumDecay, noiseMode]);
 
   const waveHexBytes = useMemo(() => {
     const bytes = [];
     for (let i = 0; i < 32; i += 2) {
-      const high = waveSamples[i] & 0xf;
-      const low = waveSamples[i + 1] & 0xf;
+      const high = (safeWaveSamples[i] ?? 0) & 0xf;
+      const low = (safeWaveSamples[i + 1] ?? 0) & 0xf;
       bytes.push(`${high.toString(16).toUpperCase()}${low.toString(16).toUpperCase()}`);
     }
     return bytes;
-  }, [waveSamples]);
+  }, [safeWaveSamples]);
 
   useEffect(() => {
     if (!isPlayingWave) return;
-    const ctx = ensureAudio();
+    const ctx = safeEnsureAudio();
     if (!ctx) return;
 
-    const periodicWave = createCustomWaveFromSamples(ctx, waveSamples);
+    const periodicWave = createCustomWaveFromSamples(ctx, safeWaveSamples);
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
@@ -87,10 +139,10 @@ export default function DrumWaveLab({ ensureAudio, waveSamples, setWaveSamples }
         gain.disconnect();
       } catch (e) {}
     };
-  }, [isPlayingWave, waveSamples, waveNote, ensureAudio]);
+  }, [isPlayingWave, safeWaveSamples, waveNote, safeEnsureAudio]);
 
   const handleWaveCellPaint = (colIndex, rowValue) => {
-    setWaveSamples((prev) => {
+    updateWaveSamples((prev) => {
       const next = [...prev];
       next[colIndex] = rowValue;
       return next;
@@ -98,14 +150,13 @@ export default function DrumWaveLab({ ensureAudio, waveSamples, setWaveSamples }
   };
 
   const copyWaveBytes = () => {
-    navigator.clipboard.writeText(waveHexBytes.join(' '));
+    navigator.clipboard?.writeText(waveHexBytes.join(' '));
     setCopiedWave(true);
     setTimeout(() => setCopiedWave(false), 2000);
   };
 
   return (
     <div className="space-y-8">
-      {/* SECTION 1 : SYNTH DRUM DESIGNER */}
       <div className="bg-[#020703] border border-[#00FF41]/50 rounded-lg p-5 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#00FF41]/30 pb-3">
           <div>
@@ -131,7 +182,7 @@ export default function DrumWaveLab({ ensureAudio, waveSamples, setWaveSamples }
           {[
             { id: 'kick', label: 'KICK (WAV / PU1)' },
             { id: 'snare', label: 'SNARE (NOISE + WAV)' },
-            { id: 'hihat', label: 'HI-HAT (NOISE 7-BIT)' }
+            { id: 'hihat', label: 'HI-HAT (NOISE 7-BIT)' },
           ].map((item) => (
             <button
               key={item.id}
@@ -252,7 +303,6 @@ export default function DrumWaveLab({ ensureAudio, waveSamples, setWaveSamples }
         </div>
       </div>
 
-      {/* SECTION 2 : WAVE FRAME EDITOR */}
       <div className="bg-[#020703] border border-[#00FF41]/50 rounded-lg p-5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[#00FF41]/30 pb-3">
           <div>
@@ -291,13 +341,13 @@ export default function DrumWaveLab({ ensureAudio, waveSamples, setWaveSamples }
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {Object.entries(WAVE_PRESETS).map(([key, preset]) => (
+          {Object.entries(WAVE_PRESETS || {}).map(([key, preset]) => (
             <button
               key={key}
-              onClick={() => setWaveSamples([...preset.samples])}
+              onClick={() => updateWaveSamples(normalizeWave(preset?.samples))}
               className="px-2.5 py-1 rounded text-xs bg-black border border-[#00FF41]/40 text-[#00FF41] hover:bg-[#00FF41]/20 cursor-pointer"
             >
-              {preset.name}
+              {preset?.name || key}
             </button>
           ))}
         </div>
@@ -308,7 +358,7 @@ export default function DrumWaveLab({ ensureAudio, waveSamples, setWaveSamples }
           onMouseUp={() => setIsDrawingWave(false)}
         >
           <div className="min-w-[540px] grid grid-cols-32 gap-[2px]">
-            {waveSamples.map((val, colIdx) => (
+            {safeWaveSamples.map((val, colIdx) => (
               <div key={colIdx} className="flex flex-col gap-[2px]">
                 {Array.from({ length: 16 }, (_, r) => {
                   const rowVal = 15 - r;

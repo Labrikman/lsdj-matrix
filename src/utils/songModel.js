@@ -43,7 +43,7 @@ export const createEmptyChain = () => Array.from({ length: 16 }, () => null);
  * Crée un morceau chiptune Matrix pré-arrangé sur les 4 canaux (PU1, PU2, WAV, NOI)
  * prêt à être écouté, édité et exporté immédiatement.
  */
-export function createInitialSong() {
+export function createInitialSongData() {
   const makeStep = (note, inst = null, cmd = '', val = '00') => ({
     note,
     inst,

@@ -51,68 +51,118 @@ export function createInitialSongData() {
     val
   });
 
-  // --- PHRASES PU1 : Lead froid & hypnotique (Inst 00 = Pulse 50%) ---
-  // Phrase 00 : Motif principal tendu (C4, Eb4, G4, Ab4)
-  const phrasePu1A = [
-    makeStep(60, 0), makeStep(null), makeStep(63, 0), makeStep(null),
-    makeStep(67, 0), makeStep(null), makeStep(68, 0), makeStep(67, 0),
-    makeStep(60, 0), makeStep(null), makeStep(63, 0), makeStep(65, 0),
-    makeStep(67, 0), makeStep(null), makeStep(63, 0), makeStep(62, 0, 'P', '04'),
+  // ==========================================================================
+  // 1. WAV : ROLLING SYNTHWAVE BASSLINE EN DOUBLES CROCHES (Inst 02)
+  // Progression sombre : Dm (D2=38/D3=50) -> Bb (Bb1=34/Bb2=46) -> Gm (G1=31/G2=43) -> A (A1=33/A2=45)
+  // ==========================================================================
+  const bassDm = [
+    makeStep(38, 2), makeStep(38, 2), makeStep(50, 2), makeStep(38, 2),
+    makeStep(38, 2), makeStep(50, 2), makeStep(38, 2), makeStep(45, 2),
+    makeStep(38, 2), makeStep(38, 2), makeStep(50, 2), makeStep(38, 2),
+    makeStep(41, 2), makeStep(38, 2), makeStep(45, 2), makeStep(38, 2),
   ];
 
-  // Phrase 01 : Variation / montée dark sur la 2e ligne
-  const phrasePu1B = [
-    makeStep(60, 0), makeStep(null), makeStep(63, 0), makeStep(null),
-    makeStep(68, 0), makeStep(null), makeStep(70, 0), makeStep(68, 0),
-    makeStep(67, 0), makeStep(null), makeStep(63, 0), makeStep(62, 0),
-    makeStep(60, 0), makeStep(62, 0), makeStep(63, 0), makeStep(67, 0),
+  const bassBb = [
+    makeStep(34, 2), makeStep(34, 2), makeStep(46, 2), makeStep(34, 2),
+    makeStep(34, 2), makeStep(46, 2), makeStep(34, 2), makeStep(41, 2),
+    makeStep(34, 2), makeStep(34, 2), makeStep(46, 2), makeStep(34, 2),
+    makeStep(38, 2), makeStep(34, 2), makeStep(41, 2), makeStep(34, 2),
   ];
 
-  // --- PHRASES PU2 : Réponse / contre-mélodie tranchante (Inst 01 = Pulse 25%) ---
-  const phrasePu2A = [
-    makeStep(null), makeStep(null), makeStep(null), makeStep(null),
-    makeStep(72, 1), makeStep(null), makeStep(75, 1), makeStep(null),
-    makeStep(null), makeStep(null), makeStep(74, 1), makeStep(null),
-    makeStep(72, 1), makeStep(null), makeStep(68, 1), makeStep(67, 1),
+  const bassGm = [
+    makeStep(31, 2), makeStep(31, 2), makeStep(43, 2), makeStep(31, 2),
+    makeStep(31, 2), makeStep(43, 2), makeStep(31, 2), makeStep(38, 2),
+    makeStep(31, 2), makeStep(31, 2), makeStep(43, 2), makeStep(31, 2),
+    makeStep(34, 2), makeStep(31, 2), makeStep(38, 2), makeStep(34, 2),
   ];
 
-  const phrasePu2B = [
-    makeStep(null), makeStep(null), makeStep(75, 1), makeStep(null),
-    makeStep(72, 1), makeStep(null), makeStep(70, 1), makeStep(null),
-    makeStep(68, 1), makeStep(null), makeStep(67, 1), makeStep(null),
-    makeStep(63, 1), makeStep(65, 1), makeStep(67, 1), makeStep(72, 1),
+  const bassA = [
+    makeStep(33, 2), makeStep(33, 2), makeStep(45, 2), makeStep(33, 2),
+    makeStep(33, 2), makeStep(45, 2), makeStep(33, 2), makeStep(40, 2),
+    makeStep(33, 2), makeStep(33, 2), makeStep(45, 2), makeStep(33, 2),
+    makeStep(37, 2), makeStep(33, 2), makeStep(40, 2), makeStep(37, 2), // C# (tierce majeure tendue vers Dm)
   ];
 
-  // --- PHRASES WAV : Basse martiale Dark Electro (Inst 02 = Wave) ---
-  // Notes graves : C2 = 36, Eb2 = 39, F2 = 41, G2 = 43, Ab2 = 44, C3 = 48
-  const phraseWavA = [
-    makeStep(36, 2), makeStep(48, 2), makeStep(36, 2), makeStep(48, 2),
-    makeStep(36, 2), makeStep(48, 2), makeStep(43, 2), makeStep(36, 2),
-    makeStep(36, 2), makeStep(48, 2), makeStep(39, 2), makeStep(48, 2),
-    makeStep(41, 2), makeStep(43, 2), makeStep(44, 2), makeStep(43, 2),
+  // ==========================================================================
+  // 2. PU1 : ARPÈGE / LEAD DARKSYNTH EN RÉ MINEUR HARMONIQUE (Inst 00)
+  // Notes : D4=62, E4=64, F4=65, G4=67, A4=69, Bb4=70, C#5=73, D5=74
+  // ==========================================================================
+  const arpDm = [
+    makeStep(62, 0), makeStep(65, 0), makeStep(69, 0), makeStep(74, 0),
+    makeStep(69, 0), makeStep(65, 0), makeStep(70, 0), makeStep(69, 0),
+    makeStep(62, 0), makeStep(65, 0), makeStep(69, 0), makeStep(74, 0),
+    makeStep(73, 0), makeStep(69, 0), makeStep(65, 0), makeStep(64, 0),
   ];
 
-  const phraseWavB = [
-    makeStep(44, 2), makeStep(48, 2), makeStep(44, 2), makeStep(43, 2),
-    makeStep(41, 2), makeStep(48, 2), makeStep(41, 2), makeStep(39, 2),
-    makeStep(36, 2), makeStep(48, 2), makeStep(36, 2), makeStep(43, 2),
-    makeStep(36, 2), makeStep(39, 2), makeStep(43, 2), makeStep(48, 2),
+  const arpBb = [
+    makeStep(58, 0), makeStep(62, 0), makeStep(65, 0), makeStep(70, 0),
+    makeStep(65, 0), makeStep(62, 0), makeStep(69, 0), makeStep(65, 0),
+    makeStep(58, 0), makeStep(62, 0), makeStep(65, 0), makeStep(70, 0),
+    makeStep(69, 0), makeStep(65, 0), makeStep(62, 0), makeStep(60, 0),
   ];
 
-  // --- PHRASES NOI : Percussions industrielles (Inst 03 = Noise) ---
-  // Kick = 36, Snare = 52, Closed Hat = 72, Open Hat = 66
-  const phraseNoiA = [
+  const arpGm = [
+    makeStep(55, 0), makeStep(58, 0), makeStep(62, 0), makeStep(67, 0),
+    makeStep(62, 0), makeStep(58, 0), makeStep(65, 0), makeStep(62, 0),
+    makeStep(55, 0), makeStep(58, 0), makeStep(62, 0), makeStep(67, 0),
+    makeStep(65, 0), makeStep(62, 0), makeStep(58, 0), makeStep(57, 0),
+  ];
+
+  const arpA = [
+    makeStep(57, 0), makeStep(61, 0), makeStep(64, 0), makeStep(69, 0),
+    makeStep(70, 0), makeStep(69, 0), makeStep(64, 0), makeStep(61, 0),
+    makeStep(57, 0), makeStep(61, 0), makeStep(64, 0), makeStep(73, 0),
+    makeStep(74, 0), makeStep(73, 0), makeStep(69, 0), makeStep(64, 0, 'P', 'F8'),
+  ];
+
+  // ==========================================================================
+  // 3. PU2 : LEAD CINÉMATIQUE LENT & DRAMATIQUE (Inst 01 = Pulse 25%)
+  // ==========================================================================
+  const leadDm = [
+    makeStep(74, 1), makeStep(null), makeStep(null), makeStep(null),
+    makeStep(null), makeStep(null), makeStep(73, 1), makeStep(null),
+    makeStep(74, 1), makeStep(null), makeStep(null), makeStep(null),
+    makeStep(77, 1), makeStep(null), makeStep(76, 1), makeStep(null),
+  ];
+
+  const leadBb = [
+    makeStep(70, 1), makeStep(null), makeStep(null), makeStep(null),
+    makeStep(null), makeStep(null), makeStep(69, 1), makeStep(null),
+    makeStep(70, 1), makeStep(null), makeStep(null), makeStep(null),
+    makeStep(74, 1), makeStep(null), makeStep(72, 1), makeStep(null),
+  ];
+
+  const leadGm = [
+    makeStep(67, 1), makeStep(null), makeStep(null), makeStep(null),
+    makeStep(null), makeStep(null), makeStep(69, 1), makeStep(null),
+    makeStep(70, 1), makeStep(null), makeStep(null), makeStep(null),
+    makeStep(74, 1), makeStep(null), makeStep(70, 1), makeStep(null),
+  ];
+
+  const leadA = [
+    makeStep(69, 1), makeStep(null), makeStep(null), makeStep(null),
+    makeStep(null), makeStep(null), makeStep(70, 1), makeStep(null),
+    makeStep(69, 1), makeStep(null), makeStep(64, 1), makeStep(null),
+    makeStep(61, 1), makeStep(null), makeStep(64, 1, 'P', '06'), makeStep(null),
+  ];
+
+  // ==========================================================================
+  // 4. NOI : BATTERIE SYNTHWAVE 80s LOURDE & GATED (Inst 03)
+  // Kick = 36, Snare = 52, Closed Hat = 72, Open Hat = 66, Tom = 45
+  // ==========================================================================
+  const drumMain = [
     makeStep(36, 3), makeStep(72, 3), makeStep(72, 3), makeStep(72, 3),
-    makeStep(52, 3), makeStep(72, 3), makeStep(66, 3, 'K', '03'), makeStep(72, 3),
+    makeStep(52, 3), makeStep(72, 3), makeStep(66, 3, 'K', '04'), makeStep(72, 3),
     makeStep(36, 3), makeStep(72, 3), makeStep(36, 3), makeStep(72, 3),
-    makeStep(52, 3), makeStep(72, 3), makeStep(66, 3, 'K', '03'), makeStep(72, 3),
+    makeStep(52, 3), makeStep(72, 3), makeStep(66, 3, 'K', '04'), makeStep(72, 3),
   ];
 
-  const phraseNoiB = [
-    makeStep(36, 3), makeStep(72, 3), makeStep(72, 3), makeStep(36, 3),
-    makeStep(52, 3), makeStep(72, 3), makeStep(66, 3, 'K', '03'), makeStep(52, 3),
-    makeStep(36, 3), makeStep(72, 3), makeStep(36, 3), makeStep(72, 3),
-    makeStep(52, 3), makeStep(52, 3), makeStep(66, 3, 'K', '03'), makeStep(52, 3),
+  // Fill de toms 80s sur la 4e mesure (A7) pour relancer la boucle
+  const drumFill = [
+    makeStep(36, 3), makeStep(72, 3), makeStep(72, 3), makeStep(72, 3),
+    makeStep(52, 3), makeStep(72, 3), makeStep(66, 3, 'K', '04'), makeStep(72, 3),
+    makeStep(36, 3), makeStep(72, 3), makeStep(45, 3, 'P', 'EA'), makeStep(45, 3, 'P', 'EA'),
+    makeStep(52, 3), makeStep(52, 3), makeStep(45, 3, 'P', 'E4'), makeStep(52, 3),
   ];
 
   const chains = {
@@ -124,22 +174,37 @@ export function createInitialSongData() {
     5: [5, null, null, null, null, null, null, null],
     6: [6, null, null, null, null, null, null, null],
     7: [7, null, null, null, null, null, null, null],
+    8: [8, null, null, null, null, null, null, null],
+    9: [9, null, null, null, null, null, null, null],
+    10: [10, null, null, null, null, null, null, null],
+    11: [11, null, null, null, null, null, null, null],
+    12: [12, null, null, null, null, null, null, null],
+    13: [13, null, null, null, null, null, null, null],
   };
 
   const phrases = {
-    0: phrasePu1A,
-    1: phrasePu1B,
-    2: phrasePu2A,
-    3: phrasePu2B,
-    4: phraseWavA,
-    5: phraseWavB,
-    6: phraseNoiA,
-    7: phraseNoiB,
+    0: arpDm,
+    1: arpBb,
+    2: arpGm,
+    3: arpA,
+    4: leadDm,
+    5: leadBb,
+    6: leadGm,
+    7: leadA,
+    8: bassDm,
+    9: bassBb,
+    10: bassGm,
+    11: bassA,
+    12: drumMain,
+    13: drumFill,
   };
 
   const songRows = [
-    { PU1: 0, PU2: 2, WAV: 4, NOI: 6 },
-    { PU1: 1, PU2: 3, WAV: 5, NOI: 7 },
+    { PU1: 0, PU2: 4, WAV: 8, NOI: 12 },   // Mesure 1 : Dm
+    { PU1: 1, PU2: 5, WAV: 9, NOI: 12 },   // Mesure 2 : Bb
+    { PU1: 2, PU2: 6, WAV: 10, NOI: 12 },  // Mesure 3 : Gm
+    { PU1: 3, PU2: 7, WAV: 11, NOI: 13 },  // Mesure 4 : A7 + Fill 80s
+
   ];
 
   return {

@@ -343,7 +343,7 @@ export class TrackerEngine extends LsdjTrackerPlayer {
 
     this.compatState = {
       songData: null,
-      bpm: 140,
+      bpm: 120,
       grooveEven: 6,
       grooveOdd: 6,
       tableRows: [],

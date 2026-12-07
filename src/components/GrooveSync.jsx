@@ -3,7 +3,7 @@ import { Clock } from 'lucide-react';
 import { toHex } from '../utils/musicMath';
 
 export default function GrooveSync({
-  bpm: bpmProp = 140,
+  bpm: bpmProp = 120,
   setBpm: setBpmProp,
   groove,
   setGroove,
@@ -12,7 +12,7 @@ export default function GrooveSync({
   grooveOdd: grooveOddProp,
   setGrooveOdd: setGrooveOddProp,
 }) {
-  const [localBpm, setLocalBpm] = useState(140);
+  const [localBpm, setLocalBpm] = useState(120);
   const [localGroove, setLocalGroove] = useState([6, 6]);
   const [phraseCount, setPhraseCount] = useState(4);
 

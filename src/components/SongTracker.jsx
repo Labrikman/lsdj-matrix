@@ -538,7 +538,7 @@ export default function SongTracker({
   const handleResetProject = () => {
     updateSong(createInitialSong());
     updateGroovePair(6, 6);
-    updateBpm(140);
+    updateBpm(120);
     setSelectedSongRow(0);
     setSelectedChainRow(0);
     setSelectedStep(0);

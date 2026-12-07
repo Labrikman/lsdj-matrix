@@ -73,7 +73,7 @@ export default function App() {
   const [song, setSong] = useState(() => createInitialSong());
   const [rawTableSteps, setRawTableSteps] = useState(() => createDefaultTableRows());
   const [groove, setGroove] = useState([6, 6]);
-  const [bpm, setBpm] = useState(140);
+  const [bpm, setBpm] = useState(120);
   const [rootNote, setRootNote] = useState(0);
   const [octave, setOctave] = useState(4);
   const [waveSamples, setWaveSamples] = useState(() => createDefaultWaveSamples());
